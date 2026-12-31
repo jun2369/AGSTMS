@@ -12,7 +12,10 @@
     sheet: 'Tracking Sheet',       // where AGS shipments are tracked today
     tz: 'CT',                      // the mockup shows every time in one zone; a real build shows each station's own
     demoNow: 16 * 60 + 20,         // the demo's clock starts at 16:20 today
-    storageKey: 'truckshare.mockup.v3'
+    logo: 'assets/img/ags-logo-hd.png',   // the pictures are written into the page by tools/build-share.js
+    photoWide: 'assets/img/login-wide.webp',
+    photoTall: 'assets/img/login-tall.webp',
+    storageKey: 'truckshare.mockup.first'                    // its own place, so it does not mix with the newer version
   };
 
   TS.CO = {

@@ -30,6 +30,7 @@
     return '<div class="page">' + U.empty('lock', '「' + name + '」只对运营和财务开放', '仓库只看到本仓的装卸任务，司机只看到已确认的行程。', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
   }
   var ROUTES = [
+    [/^\/login$/, function () { return P.login(); }],
     [/^\/board$/, function () { return P.board(); }],
     [/^\/bookings$/, function () { return officeOnly('订单') || P.bookings(); }],
     [/^\/trip\/([^/]+)\/apply$/, function (m) { return P.apply(decode(m[1])); }],
@@ -112,6 +113,63 @@
           return '<li><a href="' + it[0] + '" class="' + (cur ? 'on' : '') + '"' + (cur ? ' aria-current="page"' : '') + '>' + ic(it[1]) + '<span>' + it[2] + '</span>' + (c ? '<i class="n" aria-label="' + c + ' 件待处理">' + c + '</i>' : '') + '</a></li>';
         }).join('') + '</ul></div>';
     }).join('') + '</nav><div class="side-foot"><p>' + SIDE_HINT[role.kind] + '</p>' + U.btn('演示引导', 'guide-open', {}, 'small', 'play') + '</div></aside>';
+  };
+
+  /* ================================================================== sign in */
+  /* The first page. A demo: there is nothing to type, "Sign in" goes straight in as the role shown on the card, and the
+     role can be changed on the same card (or later, in the header). */
+  var LOGIN = {
+    AGS: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh'], ['fin', '财务', 'dollar']],
+    SPX: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh']],
+    DRV: []
+  };
+  function loginRole(L) { return L.co === 'DRV' ? 'driver' : L.co.toLowerCase() + '_' + L.kind; }
+  function loginLocal(L) { return L.co !== 'DRV' && L.kind !== 'fin'; }
+  function loginStart(open) {
+    var now = S.role(), drv = now.kind === 'driver';
+    return { co: drv ? 'DRV' : now.co, kind: drv ? 'ops' : now.kind, branch: now.branch || S.branch(), open: !!open };
+  }
+  function loginCard() {
+    var L = V.login = V.login || loginStart(), seat = TS.seat(loginRole(L), loginLocal(L) ? L.branch : null);
+    var mark = (LOGIN[L.co].filter(function (x) { return x[0] === L.kind; })[0] || [0, 0, 'truck'])[2];
+    function pick(k, v, label, cls, icon) {
+      var on = L[k] === v;
+      return '<button type="button" class="' + (cls || '') + (on ? ' on' : '') + '" data-act="login-set" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '">' + (icon ? ic(icon) : '') + label + '</button>';
+    }
+    function row(title, body) { return '<div class="lg-row"><span>' + title + '</span><div class="lg-pick">' + body + '</div></div>'; }
+    return '<img class="lg-logo" src="' + TS.CFG.logo + '" width="340" height="170" alt="AGS Accelerated Global Solutions">' +
+      '<div class="lg-title"><h1>' + TS.CFG.appName + '</h1><p>' + TS.CFG.partners + '</p></div>' +
+      '<details class="lg-who" data-k="login"' + (L.open ? ' open' : '') + '><summary><span class="lg-ic ' + (L.co === 'SPX' ? 'spx' : 'ags') + '">' + ic(mark) + '</span><b>' + seat.label + '</b><span class="lg-ch">换角色' + ic('down') + '</span></summary><div class="lg-rows">' +
+      row('公司', pick('co', 'AGS', TS.CO.AGS.name, 'ags') + pick('co', 'SPX', TS.CO.SPX.name, 'spx') + pick('co', 'DRV', '卡车公司', 'drv')) +
+      (LOGIN[L.co].length ? row('岗位', LOGIN[L.co].map(function (x) { return pick('kind', x[0], x[1], '', x[2]); }).join('')) : '') +
+      (loginLocal(L) ? row('站点', TS.BRANCH_ORDER.map(function (b) { return pick('branch', b, b, 'code'); }).join('')) : '') +
+      '<p class="lg-desc">' + esc(seat.desc) + '</p></div></details>' +
+      '<button type="button" class="btn primary lg-go" data-act="login-do">Sign in' + ic('right') + '</button>' +
+      '<p class="lg-foot">演示 · 不需要密码 · 数据都是虚构的</p>';
+  }
+  P.login = function () {
+    return '<div class="login"><picture class="lg-bg"><source media="(max-aspect-ratio: 17/25)" srcset="' + TS.CFG.photoTall + '"><img src="' + TS.CFG.photoWide + '" alt="AGS 的卡车"></picture>' +
+      '<div class="lg-bar"><span class="lg-pad"></span></div><section class="lg-card" aria-label="Sign in">' + loginCard() + '</section></div>';
+  };
+  A['login-set'] = function (el) {
+    var L = V.login, k = el.getAttribute('data-k');
+    if (!L) return;
+    L[k] = el.getAttribute('data-v'); L.open = true;
+    if (k === 'co' && LOGIN[L.co].length && !LOGIN[L.co].some(function (x) { return x[0] === L.kind; })) L.kind = 'ops';
+    /* only the card is painted again, the photo stays as it is */
+    var card = document.querySelector('.lg-card'), focus = card && focusOf(card);
+    if (!card) { app.render(); return; }
+    card.innerHTML = loginCard();
+    if (focus) refocus(focus);
+  };
+  A['login-do'] = function () {
+    var L = V.login;
+    if (!L) return;
+    S.setRole(loginRole(L));
+    if (loginLocal(L)) S.setBranch(L.branch);
+    resetView(); clearToasts();
+    app.go(S.role().home);
+    if (!S.get().welcomed) welcome();
   };
 
   /* ================================================================== header */
@@ -228,7 +286,7 @@
     return '<p class="lead">AGS 和 SpeedX 共用卡车空位的运营系统原型。左边的导航就是一天的顺序，照着 ① → ④ 走就行。里面的车次、客户和金额都是虚构的，可以随便点。</p>' +
       '<div class="wcards">' + card(1, '收单', '把消息粘贴进来，系统拆成订单，缺什么就问什么。') + card(2, '配车', '每票订单旁边就是最合适的车，一键加入或一键申请。') + card(3, '跟车', '每趟车都写着下一步由谁处理，卡在谁那里一目了然。') +
       card(4, '结算', '搭车费用两家对账，成本分摊到每票货，一键推送 ' + TS.CFG.erp + ' 开文件。') + '</div>' +
-      '<div class="note sun">' + ic('users') + '<div><b>右上角可以切换站点和角色。</b>AGS 运营、SpeedX 运营、两家仓库、司机、AGS 财务，各自看到的页面不一样。现在是 AGS 运营 · ORD 站。</div></div>';
+      '<div class="note sun">' + ic('users') + '<div><b>右上角可以切换站点和角色。</b>AGS 运营、SpeedX 运营、两家仓库、司机、AGS 财务，各自看到的页面不一样。现在是 ' + S.role().label + (S.role().branch ? ' 站' : '') + '。</div></div>';
   };
   function welcome() {
     S.setWelcomed();
@@ -350,13 +408,13 @@
     try { body = hit.fn(hit.m); } catch (e) { if (root.console) console.error(e); body = crashPage(e); }
     var role = S.role();
     hideTip();
-    el.innerHTML = P.header(role) + '<div class="shell' + (V.navOpen ? ' nav-open' : '') + '">' + P.sidebar(role, cur) +
+    el.innerHTML = r.path === '/login' ? '<main id="main">' + body + '</main>' : P.header(role) + '<div class="shell' + (V.navOpen ? ' nav-open' : '') + '">' + P.sidebar(role, cur) +
       '<div class="side-scrim" data-act="nav-toggle"></div><div class="main-col"><main id="main">' + body + '</main>' + P.footer() + '</div></div>';
     Object.keys(keep).forEach(function (id) { var x = document.getElementById(id); if (x && x.hasAttribute('data-keep') && x.value !== keep[id]) x.value = keep[id]; });
     if (focus) refocus(focus);
     var fb = document.getElementById('feedbox');
     if (fb) fb.scrollTop = fb.scrollHeight;
-    document.title = 'Truck Share · ' + role.label;
+    document.title = 'Truck Share' + (r.path === '/login' ? '' : ' · ' + role.label);
   };
   function show() {
     var before = lastPath, r = parse(cur);
@@ -591,9 +649,12 @@
     var hot = root.claude && root.claude.hot;                           // where the page is hosted: keep the demo across a reload
     if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur }; }); } catch (e) { /* not offered here */ } }
 
-    var first = saved && saved.route ? saved.route : (location.hash || '');
-    app.go(first.length > 1 && match(parse(first).path) ? first : S.role().home);
-    if (!S.get().welcomed) welcome();
+    /* opened without a page in the address: the sign-in page comes first. A refresh keeps the page that was open */
+    var first = saved && saved.route ? saved.route : (location.hash || ''), known = first.length > 1 && match(parse(first).path), direct = qs.quiet || qs.seat;
+    if (direct || (known && S.get().welcomed)) {
+      app.go(known ? first : S.role().home);
+      if (!S.get().welcomed) welcome();
+    } else app.go('#/login');
     TS.AI.refresh().then(function () { if (TS.AI.st.server) app.render(); });
   }
   function boot() {

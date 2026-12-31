@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT) || 5178;
 const DEFAULT_MODEL = 'gpt-6-luna';             // a small, fast model is enough to read one sentence; change it in .env
 const DEFAULT_BASE = 'https://api.openai.com/v1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-                '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
+                '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8' };
 
 /* ------------------------------------------------------------- settings */
 function readEnvFile() {

@@ -52,6 +52,12 @@ ok('every page renders for every seat at every station', () => {
   console.log('        ' + n + ' pages');
 });
 
+ok('the sign-in page: the logo, the photo, one button, nothing to type', () => {
+  const html = P.page('#/login');
+  assert.ok(/data-act="login-do">Sign in/.test(html) && !/<input|password/i.test(html));
+  [TS.CFG.logo, TS.CFG.photoWide, TS.CFG.photoTall].forEach((f) => assert.ok(html.split(f).length === 2 && require('fs').existsSync(require('path').join(__dirname, '..', f)), f));
+});
+
 ok('the sidebar gives each role its sections, and marks the page on screen', () => {
   fresh();
   sit('ags_ops', 'ORD');
