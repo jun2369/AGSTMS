@@ -641,6 +641,27 @@ svg.mini { display: block; flex: none; }
 .cg.off { opacity: .3; }
 .cg[data-drag] { cursor: grab; }
 .cg.dragging { opacity: .4; }
+/* the load editor: the pallet that is picked, one that stands in the way, the one in the hand and the place it would take */
+.pl.sel { touch-action: none; }
+.cg .pl.blk rect { stroke: var(--sun-deep); stroke-width: 2.5; }
+.cg .pl.sel rect { fill: var(--sun); stroke: var(--ink); stroke-width: 2.5; }
+.pl.sel .tl { fill: var(--ink); }
+.pl.pl-up { opacity: .22; }
+.pl-land { fill: rgba(255, 200, 61, .28); stroke: var(--sun-deep); stroke-width: 2.5; stroke-dasharray: 6 4; pointer-events: none; }
+.pl-land.swap { fill: rgba(255, 255, 255, .45); }
+.pl-hand { pointer-events: none; filter: drop-shadow(0 4px 5px rgba(20, 35, 59, .4)); }
+.pl-hand.ags rect { fill: var(--ags); }
+.pl-hand.spx rect { fill: var(--spx); }
+.pl-hand rect { stroke: #fff; stroke-width: 1.5; opacity: .92; }
+.loadtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ltool { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--blue-ink); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.ltool:hover:not(:disabled) { background: var(--blue-soft); }
+.ltool:disabled { color: var(--faint); border-color: var(--line); }
+.ltool svg.ic { width: 15px; height: 15px; }
+.loadtools .seg button { padding: 4px 10px; font-size: 13px; }
+.loadtools .end { margin-left: auto; }
+.lhint { font-size: 12.5px; color: var(--muted); }
+.lhint.warn { display: inline-flex; align-items: center; gap: 5px; color: var(--warn); font-weight: 600; }
 .cg.hl rect, .cg.hl polygon { stroke: var(--ink); stroke-width: 2; }
 .has-hl .cg:not(.hl) { opacity: .35; }
 .b3 { stroke: #fff; stroke-width: .8; stroke-linejoin: round; }
@@ -674,10 +695,7 @@ body.is-dragging { cursor: grabbing; user-select: none; }
 .ls.hot { background: var(--sun-soft); border-color: var(--sun-line); }
 .ls.good { background: var(--ok-soft); border-color: var(--ok-line); }
 .ls.bad { background: var(--err-soft); border-color: var(--err-line); }
-.legend .seg { margin-left: auto; gap: 2px; }
-.legend .seg svg.ic { width: 15px; height: 15px; }
-.draghint { color: var(--blue-ink); font-weight: 600; }
-.draghint > svg.ic { width: 14px; height: 14px; }
+.loadtools .seg svg.ic { width: 15px; height: 15px; }
 
 /* the answer to "can this freight ride?" */
 .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; background: var(--head); }
@@ -1020,8 +1038,12 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .trailer-svg .tl.b3t { font-size: 13.5px; transform: translateY(1.5px); }
   .trailer-svg .t-cap { font-size: 18px; transform: translateY(-3px); }
   .trailer-svg .t-axis, .trailer-svg .t-tick { display: none; }
-  .legend .seg { margin-left: 0; order: -1; flex-basis: 100%; background: none; border: 0; padding: 0; }
-  .legend .seg button { border: 1px solid var(--line); }
+  .loadtools .ltool.ico { width: 34px; padding: 0; }
+  .loadtools .ltool.ico span, .lhint:not(.warn) { display: none; }
+  .loadtools .end { margin-left: 0; }
+  .loadtools .lhint.warn { order: 1; margin-left: 4px; }
+  .loadtools .ltool { padding: 0 8px; gap: 4px; }
+  .loadtools .seg button { padding: 4px 8px; }
   .next .who { flex-basis: calc(100% - 50px); }
   .next .end { margin-left: 0; }
   .task > div { grid-template-columns: minmax(0, 1fr); }

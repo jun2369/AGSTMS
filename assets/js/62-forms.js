@@ -17,16 +17,18 @@
     return { booking: null, ref: '', desc: '', pallets: 4, ptype: 'std', stackable: false, h: '', weight: '', from: f.stops[0].loc, to: drops.length ? drops[drops.length - 1].loc : '', client: '', bill: '', contact: '', sheet: false };
   }
   function newForm() {
+    delete V.hist.form;
     var role = S.role(), now = S.now(), late = now % 1440 > 19 * 60;
     return { id: null, owner: role.co, vehicle: '53', day: late ? 1 : 0, start: late ? '18:00' : hm(Math.ceil((now % 1440 + 120) / 60) * 60), carrier: '', driver: '', truckNo: '', linehaul: '', payNote: '',
-      stops: [{ loc: TS.whOf(role.co, role.branch), kind: 'pickup', note: '' }, { loc: '', kind: 'drop', note: '' }], cargo: [], manualOrder: false, tried: false };
+      stops: [{ loc: TS.whOf(role.co, role.branch), kind: 'pickup', note: '' }, { loc: '', kind: 'drop', note: '' }], cargo: [], manualOrder: false, layout: null, tried: false };
   }
   function formOfTrip(t) {
+    delete V.hist.form;
     return { id: t.id, owner: t.owner, vehicle: t.vehicle, day: E.tripDay(t), start: hm(t.stops[0].arrive), carrier: t.carrier, driver: t.driver, truckNo: t.truckNo,
-      linehaul: t.cost.linehaul || '', payNote: t.cost.note || '', manualOrder: !!t.manualOrder, tried: false,
+      linehaul: t.cost.linehaul || '', payNote: t.cost.note || '', manualOrder: !!t.manualOrder, layout: t.layout || null, tried: false,
       stops: t.stops.map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note || '' }; }),
       cargo: t.cargo.map(function (c) {
-        return { booking: c.booking, ref: c.ref, desc: c.desc, pallets: c.pallets, ptype: c.ptype || 'std', stackable: !!c.stackable, h: c.h || '', weight: c.weight != null ? c.weight : '', from: c.from, to: c.to,
+        return { lid: c.id, booking: c.booking, ref: c.ref, desc: c.desc, pallets: c.pallets, ptype: c.ptype || 'std', stackable: !!c.stackable, h: c.h || '', weight: c.weight != null ? c.weight : '', from: c.from, to: c.to,
                  client: c.client || '', bill: c.bill != null ? c.bill : '', contact: c.contact || '', sheet: !!c.sheet };
       }) };
   }
@@ -58,7 +60,7 @@
   /* tomorrow's run of the same lane: the route, the truck and the carrier are kept, the freight is not */
   A['trip-copy'] = function (el) {
     var t = S.trip(el.getAttribute('data-trip')), f = formOfTrip(t);
-    f.id = null; f.cargo = []; f.driver = ''; f.truckNo = ''; f.manualOrder = false;
+    f.id = null; f.cargo = []; f.driver = ''; f.truckNo = ''; f.manualOrder = false; f.layout = null;
     f.day = Math.max(E.tripDay(t) + 1, S.now() % 1440 > 19 * 60 ? 1 : 0);
     f.stops = t.stops.filter(function (s) { return !s.added; }).map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note || '' }; });
     V.form = f;
@@ -66,15 +68,17 @@
     U.toast('已按 ' + t.id + ' 的路线和车型新建，只差货物。');
   };
 
+  /* a name for a line of the form that stays with it while lines are added, removed and moved: the drawing knows its pallets by it */
+  function lid(f, c) { return c.lid || (c.lid = 'n' + (f.seq = (f.seq || 0) + 1)); }
   /* the trip the form describes, as far as it can be drawn */
   function formTrip(f) {
     var startAt = Number(f.day) * 1440 + (U.toMin(f.start || '18:00', 0) || 0);
     var stops = f.stops.filter(function (s) { return s.loc; }).map(function (s) { return { loc: s.loc, kind: s.kind, dwell: dwellOf(s.kind), note: s.note || '' }; });
     var picks = {}, drops = {};
     stops.forEach(function (s) { (s.kind === 'pickup' ? picks : s.kind === 'drop' ? drops : {})[s.loc] = 1; });
-    return { id: f.id || '新车次', owner: f.owner, branch: TS.hubOf(f.stops[0].loc), status: 'draft', vehicle: f.vehicle, carrier: f.carrier, stops: E.schedule(stops, startAt), manualOrder: !!f.manualOrder,
+    return { id: f.id || '新车次', owner: f.owner, branch: TS.hubOf(f.stops[0].loc), status: 'draft', vehicle: f.vehicle, carrier: f.carrier, stops: E.schedule(stops, startAt), manualOrder: !!f.manualOrder, layout: f.layout || null,
       cargo: f.cargo.map(function (c, i) {
-        return { id: 'c' + (i + 1), owner: f.owner, ref: c.ref || '第 ' + (i + 1) + ' 行', desc: c.desc, pallets: Number(c.pallets) || 0, ptype: c.ptype, stackable: !!c.stackable, h: num(c.h),
+        return { id: lid(f, c), owner: f.owner, ref: c.ref || '第 ' + (i + 1) + ' 行', desc: c.desc, pallets: Number(c.pallets) || 0, ptype: c.ptype, stackable: !!c.stackable, h: num(c.h),
                  weight: num(c.weight) != null ? num(c.weight) : (Number(c.pallets) || 0) * R.defaultLbs, from: c.from, to: c.to, bad: !picks[c.from] || !drops[c.to] };
       }).filter(function (c) { return c.pallets > 0 && !c.bad; }),
       share: { open: false, positions: 0, reserve: 0 }, cost: { linehaul: num(f.linehaul) || 0 }, delayMin: 0, exceptions: [], exec: { i: 0, phase: 'enroute' } };
@@ -259,28 +263,40 @@
     var stops = f.stops.filter(function (s) { return s.loc; }).map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note }; });
     var ok = {};
     stops.forEach(function (s) { ok[s.kind + s.loc] = 1; });
-    var d = { owner: f.owner, vehicle: f.vehicle, carrier: f.carrier.trim(), driver: f.driver.trim(), truckNo: f.truckNo.trim(), linehaul: num(f.linehaul) || 0, payNote: f.payNote, manualOrder: f.manualOrder,
+    var lids = [], d = { owner: f.owner, vehicle: f.vehicle, carrier: f.carrier.trim(), driver: f.driver.trim(), truckNo: f.truckNo.trim(), linehaul: num(f.linehaul) || 0, payNote: f.payNote, manualOrder: f.manualOrder,
       startAt: Number(f.day) * 1440 + (U.toMin(f.start || '18:00', 0) || 0), stops: stops,
       cargo: f.cargo.filter(function (c) { return Number(c.pallets) >= 1 && ok['pickup' + c.from] && ok['drop' + c.to]; }).map(function (c) {
+        lids.push(lid(f, c));
         return { booking: c.booking, ref: c.ref.trim(), desc: c.desc.trim(), pallets: Number(c.pallets), ptype: c.ptype, stackable: c.stackable, h: num(c.h), weight: num(c.weight), from: c.from, to: c.to,
                  client: c.client.trim(), bill: num(c.bill), contact: c.contact, sheet: c.sheet };
       }) };
+    d.layout = placesFor(f.layout, lids);
     var trip = f.id ? S.updateTrip(f.id, d, mode === 'draft' ? 'draft' : 'ready') : S.createTrip(d, mode === 'draft' ? 'draft' : 'ready');
     V.form = null;
     TS.app.go('#/trip/' + trip.id);
     if (mode === 'publish') A['publish-open'](null, null, trip.id);
     else U.toast(mode === 'draft' ? trip.id + ' 已保存为草稿。' : trip.id + ' 已保存，还能放 ' + E.loadPlan(trip).free + ' 板。');
   };
-  /* dragging a line on the form's floor plan: called by the app with the line and the gap it was dropped in */
-  P.formReorder = function (cargoId, toIndex) {
-    var f = V.form, t = formTrip(f), r = E.reorder(t, cargoId, toIndex);
-    if (!r.ok || r.same) return r;
-    var drawn = r.order.map(function (id) { return f.cargo[Number(id.slice(1)) - 1]; }).filter(Boolean);       // "c3" is the form's third line
-    f.cargo = drawn.concat(f.cargo.filter(function (x) { return drawn.indexOf(x) < 0; }));
-    f.manualOrder = true;
-    return r;
+  /* the saved trip numbers its lines c1, c2, ...: the places of the pallets go with them */
+  function placesFor(layout, lids) {
+    if (!layout) return null;
+    var out = {}, n = 0;
+    Object.keys(layout).forEach(function (k) {
+      var p = k.split('#'), i = lids.indexOf(p[0]);
+      if (i >= 0) { out['c' + (i + 1) + '#' + p[1]] = layout[k]; n++; }
+    });
+    return n ? out : null;
+  }
+  /* the load editor (66-load.js) works on the form's floor plan through these two */
+  P.formTrip = function () { return V.form ? formTrip(V.form) : null; };
+  P.formArrange = function (plan) {
+    var f = V.form, rank = {};
+    if (!f) return;
+    plan.order.forEach(function (id, i) { rank[id] = i; });
+    f.cargo = f.cargo.map(function (c, i) { var k = rank[lid(f, c)]; return { c: c, k: k != null ? k : 999 + i }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.c; });
+    f.manualOrder = !!plan.manualOrder;
+    f.layout = plan.layout || null;
   };
-  P.formAutoOrder = function () { if (V.form) V.form.manualOrder = false; };
 
   /* ============================================================ publish space */
   A['publish-open'] = function (el, ev, id) {

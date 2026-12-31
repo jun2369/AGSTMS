@@ -4,7 +4,7 @@
 const assert = require('assert');
 const path = require('path');
 
-const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '50-ui', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '90-app'];
+const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '50-ui', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
 FILES.forEach(f => require(path.join(__dirname, '..', 'assets', 'js', f + '.js')));
 const TS = globalThis.TS, S = TS.S, P = TS.P, E = TS.E;
 
@@ -55,6 +55,27 @@ ok('every page renders for every seat at every station', () => {
   assert.ok(P.guide().length > 500);
   assert.ok(P.page('#/nowhere') === null);
   console.log('        ' + n + ' pages');
+});
+
+ok('pallets placed by hand on the trip form stay where they are when the trip is saved', () => {
+  fresh(); sit('ags_ops', 'ORD');
+  TS.app.render = () => {}; const go = TS.app.go; TS.app.go = () => {};
+  P.page('#/edit/T-1043');
+  const f = TS.V.form, t = P.formTrip(), lp = E.loadPlan(t), key = lp.items[0].key;
+  P.formArrange(E.moved(t, lp, key, E.landing(lp, key, 590, 50)));
+  f.cargo.unshift(Object.assign({}, f.cargo[0], { lid: null, booking: null, ref: 'NEW', pallets: 1 }));          // a line put in before it takes nothing over
+  const drawn = E.loadPlan(P.formTrip()), it = drawn.items.find((i) => i.key === key);
+  assert.ok(it.x > 500, 'moved to the doors'); assert.ok(drawn.hand);
+  const btn = { getAttribute: (k) => (k === 'data-mode' ? 'ready' : null) }, toast = TS.U.toast; TS.U.toast = () => {};
+  try { TS.A['form-save'](btn); } finally { TS.app.go = go; TS.U.toast = toast; }
+  const saved = E.loadPlan(S.trip('T-1043'));
+  assert.ok(saved.hand); assert.strictEqual(saved.freeAll, drawn.freeAll);
+  assert.deepStrictEqual(saved.items.map((i) => [i.x, i.y].join()).sort(), drawn.items.map((i) => [i.x, i.y].join()).sort());
+  /* only the owner's planner may change it, and a row of changes is one line in the feed */
+  const n = S.get().activity.length, a = E.arrangement(S.trip('T-1043'));
+  a.layout = null; assert.ok(S.arrange('T-1043', a).ok); assert.ok(S.arrange('T-1043', a).ok); assert.strictEqual(S.get().activity.length, n + 1);
+  sit('spx_ops', 'ORD'); assert.strictEqual(S.arrange('T-1043', a).ok, false);
+  fresh();
 });
 
 ok('signing in is choosing: company, job, station; nothing to type', () => {

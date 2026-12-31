@@ -207,6 +207,7 @@
       ['反过来：AGS 搭 SpeedX 的车', go('AGS 配车', 'ags_ops', 'ORD', '#/plan', 'primary') + go('SpeedX 审批', 'spx_ops', 'ORD', '#/plan?f=req')],
       ['费用：两家各看各的', go('AGS 财务', 'ags_fin', '', '#/billing', 'primary') + go('SpeedX 运营', 'spx_ops', 'ORD', '#/billing')]
     ], 'big') + '<h4 class="sect">还可以看</h4>' + list([
+      ['装载图：拖动、转向、撤销', go('T-1042', 'ags_ops', 'ORD', '#/trip/T-1042')],
       ['成本分摊到每票货', go('T-1035', 'ags_fin', '', '#/alloc/T-1035')],
       ['Push to ' + erp, go('T-1035', 'ags_fin', '', '#/cw/T-1035')],
       ['一票货分两段走', go('订单 618-20977397', 'ags_ops', 'ORD', '#/bookings')],
@@ -223,7 +224,7 @@
   };
   A['reset-do'] = function () {
     S.reset();
-    resetView(); V.view3d = false;
+    resetView(); V.view3d = false; V.loadLine = false; V.hist = {};
     U.closeLayer(); clearToasts();
     app.go('#/login');
     U.toast('演示已重置。');
@@ -234,7 +235,7 @@
     V.board = { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '' };
     V.ai = { text: '', busy: false, res: null, pick: {}, bk: null };
     V.bk = { tab: 'todo', q: '' };
-    V.apply = null; V.form = null; V.cw = null;
+    V.apply = null; V.form = null; V.cw = null; V.sel = null;
     V.cm = { open: {}, reply: null };
     V.msg = { trip: null, to: {}, tab: 'all' };
     V.internal = false;
@@ -387,7 +388,7 @@
   if (typeof document === 'undefined') return;                        // the checks load this file without a page
 
   /* ================================================================== events */
-  var pointerDown = false, pending = [], composing = false, drag = null, hl = { id: null, scope: null };
+  var pointerDown = false, pending = [], composing = false, hl = { id: null, scope: null };
   function closest(t, sel) { return t && t.closest ? t.closest(sel) : null; }
   function flush() { var p = pending; pending = []; p.forEach(function (f) { f(); }); }
 
@@ -421,10 +422,11 @@
   function onKey(ev) {
     var t = ev.target;
     if (ev.key === 'Escape') {
-      if (drag) endDrag(null);
+      if (P.drag.on()) P.drag.up(null);
       else if (U.layer() && U.layer().innerHTML) U.closeLayer();
       return;
     }
+    if (!(t && (textLike(t) || t.tagName === 'SELECT')) && !(U.layer() && U.layer().innerHTML) && P.drag.key(ev)) { ev.preventDefault(); return; }
     if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229 || !t || !t.getAttribute) return;
     if (t.id === 'ai-text') { if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); run('ai-run', t, ev); } return; }
     var act = t.getAttribute('data-enter');
@@ -445,8 +447,9 @@
     tip.style.top = Math.round(Math.max(8, y)) + 'px';
   }
   function onOver(ev) {
+    if (P.drag.on()) { hideTip(); return; }
     var t = ev.target, el = closest(t, '[data-tip]');
-    if (el !== tipFor) { if (el && !drag) showTip(el); else hideTip(); }
+    if (el !== tipFor) { if (el) showTip(el); else hideTip(); }
     /* a line of the manifest and its pallets on the floor plan light up together */
     var c = closest(t, '[data-row-cargo], .cg[data-cargo]'), id = c ? (c.getAttribute('data-row-cargo') || c.getAttribute('data-cargo')) : null, scope = c ? closest(c, '.panel, .modal') : null;
     if (id === hl.id && scope === hl.scope) return;
@@ -463,81 +466,12 @@
     }
   }
 
-  /* --------------------------------------- dragging freight on the floor plan */
-  function svgX(ev) {                                           // where the pointer is along the trailer, in inches from the nose
-    var r = drag.svg.getBoundingClientRect(), vw = Number(drag.svg.getAttribute('data-vw')) || r.width;
-    return ((ev.clientX - r.left) * vw / Math.max(1, r.width) - Number(drag.svg.getAttribute('data-x0'))) / Number(drag.svg.getAttribute('data-k'));
-  }
-  function gapAt(x) {
-    var rest = [], gs = drag.svg.querySelectorAll('.cg[data-drag]');
-    for (var i = 0; i < gs.length; i++) if (gs[i] !== drag.g) rest.push({ a: Number(gs[i].getAttribute('data-gx0')), b: Number(gs[i].getAttribute('data-gx1')), gi: Number(gs[i].getAttribute('data-gi')) });
-    rest.sort(function (p, q) { return p.gi - q.gi; });
-    var idx = 0;
-    rest.forEach(function (g) { if (x > (g.a + g.b) / 2) idx++; });
-    var at = !rest.length ? 0 : idx === 0 ? rest[0].a : rest[idx - 1].b;
-    return { idx: idx, at: at };
-  }
-  function startDrag() {
-    drag.on = true;
-    drag.g.classList.add('dragging');
-    document.body.classList.add('is-dragging');
-    hideTip();
-    var ns = 'http://www.w3.org/2000/svg', y0 = Number(drag.svg.getAttribute('data-y0')), bh = Number(drag.svg.getAttribute('data-bh'));
-    drag.mark = document.createElementNS(ns, 'line');
-    drag.mark.setAttribute('class', 'dropmark');
-    drag.mark.setAttribute('y1', y0 + 3); drag.mark.setAttribute('y2', y0 + bh - 3);
-    drag.svg.appendChild(drag.mark);
-    drag.tag = document.createElement('div');
-    drag.tag.className = 'dragtag';
-    drag.tag.textContent = drag.g.getAttribute('data-label') || '';
-    document.body.appendChild(drag.tag);
-  }
-  function moveDrag(ev) {
-    var g = gapAt(svgX(ev)), x = Number(drag.svg.getAttribute('data-x0')) + g.at * Number(drag.svg.getAttribute('data-k'));
-    drag.idx = g.idx;
-    drag.mark.setAttribute('x1', x); drag.mark.setAttribute('x2', x);
-    drag.tag.style.left = (ev.clientX + 14) + 'px';
-    drag.tag.style.top = (ev.clientY + 14) + 'px';
-  }
-  /* ev: where it was let go; null to call the drag off */
-  function endDrag(ev) {
-    var d = drag;
-    drag = null;
-    if (!d) return;
-    if (d.on) {
-      d.g.classList.remove('dragging');
-      document.body.classList.remove('is-dragging');
-      if (d.mark && d.mark.parentNode) d.mark.parentNode.removeChild(d.mark);
-      if (d.tag && d.tag.parentNode) d.tag.parentNode.removeChild(d.tag);
-    }
-    if (!ev || !d.on || d.idx == null) return;
-    var r;
-    try { r = d.ctx === 'form' ? P.formReorder(d.id, d.idx) : S.reorder(d.ctx.split(':')[1], d.id, d.idx); }
-    catch (e) { if (root.console) console.error(e); return; }
-    if (!r || !r.ok) { U.toast((r && r.why) || '这批货不能放到那里。', { tone: 'warn' }); return; }
-    if (r.same) return;
-    app.render();
-    U.toast(r.blocks ? '顺序已调整，但有货会被挡住，见图下面的提示。' : '顺序已调整，剩余空间已重算。', r.blocks ? { tone: 'warn' } : {});
-  }
-  function onDown(ev) {
-    pointerDown = true;
-    if (ev.button) return;
-    var g = closest(ev.target, '.cg[data-drag]'), svg = g ? closest(g, 'svg[data-ctx]') : null;
-    if (!svg) return;
-    drag = { g: g, svg: svg, id: g.getAttribute('data-cargo'), ctx: svg.getAttribute('data-ctx'), x: ev.clientX, y: ev.clientY, on: false, idx: null };
-  }
-  function onMove(ev) {
-    if (!drag) return;
-    if (!drag.on) {
-      if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) < 6) return;
-      startDrag();
-    }
-    ev.preventDefault();
-    moveDrag(ev);
-  }
+  /* dragging pallets on the floor plan lives in 66-load.js; it is told about the pointer here */
+  function onDown(ev) { pointerDown = true; P.drag.down(ev); if (P.drag.held()) hideTip(); }
+  function onMove(ev) { P.drag.move(ev); }
   function onUp(ev) {
     pointerDown = false;
-    if (drag) endDrag(ev.type === 'pointerup' ? ev : null);
+    P.drag.up(ev.type === 'pointerup' ? ev : null, ev);
     setTimeout(flush, 0);
   }
 
@@ -578,7 +512,8 @@
     document.addEventListener('pointermove', onMove, { passive: false });
     document.addEventListener('pointerup', onUp, true);
     document.addEventListener('pointercancel', onUp, true);
-    window.addEventListener('blur', function () { pointerDown = false; if (drag) endDrag(null); });
+    document.addEventListener('touchmove', function (ev) { if (P.drag.on() && ev.cancelable) ev.preventDefault(); }, { passive: false });      // a finger that moves a pallet does not scroll the page
+    window.addEventListener('blur', function () { pointerDown = false; P.drag.up(null); });
     window.addEventListener('hashchange', function () {
       var h = location.hash || '';
       if (decode(h) === decode(cur) || h.length < 2) return;                       // our own change, already on screen

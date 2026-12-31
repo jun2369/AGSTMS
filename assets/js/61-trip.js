@@ -450,12 +450,6 @@
     var r = S.seatOf(t), k = TS.ROLES[t.role].kind;
     U.handoff('已提醒 ' + r.label + '（' + r.person + '）：' + t.title, { role: t.role, branch: t.branch }, k === 'wh' || k === 'driver' ? TS.ROLES[t.role].home : '#/trip/' + t.trip);
   };
-  A['order-auto'] = function (el) {
-    var ctx = el.getAttribute('data-ctx');
-    if (ctx === 'form') P.formAutoOrder(); else S.autoOrder(ctx.split(':')[1]);
-    TS.app.render();
-    U.toast('已恢复智能排列。');
-  };
   A['trip-cancel-open'] = function (el) {
     var id = el.getAttribute('data-trip');
     U.modal({ title: '取消车次 ' + id, icon: 'x', body: '<input type="hidden" id="cx-trip" value="' + id + '">' +

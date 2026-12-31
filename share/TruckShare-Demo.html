@@ -651,6 +651,27 @@ svg.mini { display: block; flex: none; }
 .cg.off { opacity: .3; }
 .cg[data-drag] { cursor: grab; }
 .cg.dragging { opacity: .4; }
+/* the load editor: the pallet that is picked, one that stands in the way, the one in the hand and the place it would take */
+.pl.sel { touch-action: none; }
+.cg .pl.blk rect { stroke: var(--sun-deep); stroke-width: 2.5; }
+.cg .pl.sel rect { fill: var(--sun); stroke: var(--ink); stroke-width: 2.5; }
+.pl.sel .tl { fill: var(--ink); }
+.pl.pl-up { opacity: .22; }
+.pl-land { fill: rgba(255, 200, 61, .28); stroke: var(--sun-deep); stroke-width: 2.5; stroke-dasharray: 6 4; pointer-events: none; }
+.pl-land.swap { fill: rgba(255, 255, 255, .45); }
+.pl-hand { pointer-events: none; filter: drop-shadow(0 4px 5px rgba(20, 35, 59, .4)); }
+.pl-hand.ags rect { fill: var(--ags); }
+.pl-hand.spx rect { fill: var(--spx); }
+.pl-hand rect { stroke: #fff; stroke-width: 1.5; opacity: .92; }
+.loadtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ltool { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--blue-ink); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.ltool:hover:not(:disabled) { background: var(--blue-soft); }
+.ltool:disabled { color: var(--faint); border-color: var(--line); }
+.ltool svg.ic { width: 15px; height: 15px; }
+.loadtools .seg button { padding: 4px 10px; font-size: 13px; }
+.loadtools .end { margin-left: auto; }
+.lhint { font-size: 12.5px; color: var(--muted); }
+.lhint.warn { display: inline-flex; align-items: center; gap: 5px; color: var(--warn); font-weight: 600; }
 .cg.hl rect, .cg.hl polygon { stroke: var(--ink); stroke-width: 2; }
 .has-hl .cg:not(.hl) { opacity: .35; }
 .b3 { stroke: #fff; stroke-width: .8; stroke-linejoin: round; }
@@ -684,10 +705,7 @@ body.is-dragging { cursor: grabbing; user-select: none; }
 .ls.hot { background: var(--sun-soft); border-color: var(--sun-line); }
 .ls.good { background: var(--ok-soft); border-color: var(--ok-line); }
 .ls.bad { background: var(--err-soft); border-color: var(--err-line); }
-.legend .seg { margin-left: auto; gap: 2px; }
-.legend .seg svg.ic { width: 15px; height: 15px; }
-.draghint { color: var(--blue-ink); font-weight: 600; }
-.draghint > svg.ic { width: 14px; height: 14px; }
+.loadtools .seg svg.ic { width: 15px; height: 15px; }
 
 /* the answer to "can this freight ride?" */
 .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; background: var(--head); }
@@ -1030,8 +1048,12 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .trailer-svg .tl.b3t { font-size: 13.5px; transform: translateY(1.5px); }
   .trailer-svg .t-cap { font-size: 18px; transform: translateY(-3px); }
   .trailer-svg .t-axis, .trailer-svg .t-tick { display: none; }
-  .legend .seg { margin-left: 0; order: -1; flex-basis: 100%; background: none; border: 0; padding: 0; }
-  .legend .seg button { border: 1px solid var(--line); }
+  .loadtools .ltool.ico { width: 34px; padding: 0; }
+  .loadtools .ltool.ico span, .lhint:not(.warn) { display: none; }
+  .loadtools .end { margin-left: 0; }
+  .loadtools .lhint.warn { order: 1; margin-left: 4px; }
+  .loadtools .ltool { padding: 0 8px; gap: 4px; }
+  .loadtools .seg button { padding: 4px 8px; }
   .next .who { flex-basis: calc(100% - 50px); }
   .next .end { margin-left: 0; }
   .task > div { grid-template-columns: minmax(0, 1fr); }
@@ -1147,6 +1169,9 @@ body:has(.formbar) #toasts { bottom: 92px; }
     play: '<polygon points="5 3 19 12 5 21 5 3"/>',
     inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     dots: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+    turn: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+    redo: '<polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
     swap: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
     wh: '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>',
     table: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="4" x2="9" y2="20"/>',
@@ -1572,15 +1597,117 @@ TS.CFG.standalone = true;
   };
   E.pos = function (n) { return String(Math.round(n * 2) / 2); };
 
+  /* ---- standing pallets on the floor: rectangles { x, y, l, w } in inches, x from the nose, y across */
+  var EPS = 0.01, TOL = 0.3;                       // hand-placed pallets are kept to a tenth of an inch, so edges may touch
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function hits(a, b) { return a.x < b.x + b.l - TOL && b.x < a.x + a.l - TOL && a.y < b.y + b.w - TOL && b.y < a.y + a.w - TOL; }
+  function behind(a, b) { return b.x >= a.x + a.l - TOL; }                                  // b stands nearer the doors than a
+  function sameLane(a, b) { return Math.min(a.y + a.w, b.y + b.w) - Math.max(a.y, b.y) > 4; }
+  /* the stretches across the trailer that are open all the way from x to x + l */
+  function gapsAt(obs, x, l, W) {
+    var out = [], y = 0;
+    obs.filter(function (o) { return o.x < x + l - TOL && x < o.x + o.l - TOL; }).sort(function (a, b) { return a.y - b.y; })
+      .forEach(function (o) { if (o.y - y > 1) out.push([y, o.y]); y = Math.max(y, o.y + o.w); });
+    if (W - y > 1) out.push([y, W]);
+    return out;
+  }
+  /* as many pallets of width w as such a stretch takes, evenly apart */
+  function spread(gap, w) {
+    var room = gap[1] - gap[0], n = Math.floor((room + TOL) / w), s = clamp((room - n * w) / (n + 1), 0, 10), ys = [];
+    for (var i = 0; i < n; i++) ys.push(gap[0] + s + i * (w + s));
+    return ys;
+  }
+  /* where a pallet of length l could begin: at the nose, or right behind another one */
+  function startsOf(obs, l, L) {
+    var seen = {}, out = [];
+    [0].concat(obs.map(function (o) { return o.x + o.l; })).forEach(function (x) {
+      var k = Math.round(x * 10);
+      if (!seen[k] && x + l <= L + TOL) { seen[k] = 1; out.push(x); }
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  /* what still fits between pallets that somebody placed by hand, in standard pallets */
+  function slotsBetween(obs, L, W) {
+    var all = obs.slice(), slots = [], from = -1, hit;
+    function open(x) {
+      if (hit || x < from - 0.05) return;
+      var ys = [];
+      gapsAt(all, x, R.slotL, W).forEach(function (g) { ys = ys.concat(spread(g, R.slotW)); });
+      if (ys.length) hit = { x: x, ys: ys };
+    }
+    for (var guard = 0; guard < 200; guard++) {
+      hit = null;
+      startsOf(all, R.slotL, L).forEach(open);
+      if (!hit) break;
+      from = hit.x;
+      for (var i = 0; i < hit.ys.length; i++) { var s = { x: hit.x, y: hit.ys[i], l: R.slotL, w: R.slotW }; slots.push(s); all.push(s); }
+    }
+    return slots;
+  }
+  /* a pallet nobody placed yet, in a load that was placed by hand: the first place from the nose where it is in nobody's
+     way, else the first it can be brought to, else the first where it fits */
+  function seatFor(it, obs, L, W) {
+    var xs = startsOf(obs, it.l, L);
+    function clash(c, pass) {
+      return obs.some(function (o) {
+        if (!sameLane(c, o)) return false;
+        var inner = behind(c, o) ? c : behind(o, c) ? o : null, outer = inner === c ? o : c;
+        return !!inner && (outer.pi < inner.pi || (pass === 0 && outer.di > inner.di));
+      });
+    }
+    for (var pass = 0; pass < 3; pass++) {
+      for (var i = 0; i < xs.length; i++) {
+        var gs = gapsAt(obs, xs[i], it.l, W);
+        for (var g = 0; g < gs.length; g++) {
+          var ys = spread(gs[g], it.w);
+          for (var k = 0; k < ys.length; k++) {
+            var c = { x: xs[i], y: ys[k], l: it.l, w: it.w, pi: it.pi, di: it.di };
+            if (pass === 2 || !clash(c, pass)) return c;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  /* the place closest to (x, y) where a pallet of l x w can stand; it settles against its neighbours. null: none within reach */
+  function closestSpot(l, w, x, y, obs, L, W, reach) {
+    if (l > L + EPS || w > W + EPS) return null;
+    function uniq(raw, list, max) {
+      var seen = {}, out = [{ v: raw, raw: true }];
+      list.forEach(function (v) { var k = Math.round(v * 10); if (!seen[k] && v >= -EPS && v <= max + EPS) { seen[k] = 1; out.push({ v: clamp(v, 0, max) }); } });
+      return out;
+    }
+    x = clamp(x, 0, L - l); y = clamp(y, 0, W - w);
+    var ax = [0, L - l], ay = [0, W - w];
+    obs.forEach(function (o) { ax.push(o.x + o.l, o.x - l, o.x, o.x + o.l - l); ay.push(o.y + o.w, o.y - w, o.y, o.y + o.w - w); });
+    var xs = uniq(x, ax, L - l), ys = uniq(y, ay, W - w), cands = [], i, j;
+    for (i = 0; i < xs.length; i++) {
+      for (j = 0; j < ys.length; j++) {
+        var dx = xs[i].v - x, dy = ys[j].v - y, d = dx * dx + dy * dy;
+        if (d <= reach * reach) cands.push({ x: xs[i].v, y: ys[j].v, l: l, w: w, cost: d + (xs[i].raw ? 81 : 0) + (ys[j].raw ? 81 : 0) });
+      }
+    }
+    cands.sort(function (a, b) { return (a.cost - b.cost) || (a.x - b.x) || (a.y - b.y); });
+    for (i = 0; i < cands.length; i++) {
+      for (j = 0; j < obs.length; j++) if (hits(cands[i], obs[j])) break;
+      if (j === obs.length) return cands[i];
+    }
+    return null;
+  }
+
   /* Lay the cargo out on the trailer floor, nose first.
      Order: what is picked up first goes in first; within one pickup, what comes off last goes in first
      (or the order the planner dragged it into, when trip.manualOrder is set).
-     opt.extra: lines being tried out (drawn as "proposed"); opt.stops: the route they would ride on.
-     Returns the pallets as rectangles (items), the standard pallets that still fit (slots) and the figures. */
+     trip.layout holds the places of pallets somebody moved or turned by hand, { "c1#0": { x, y, r } }: line and stack,
+     inches, r = 1 when it stands turned by 90 degrees. Pallets without a place there are given one.
+     opt.extra: lines being tried out (drawn as "proposed"); opt.stops: the route they would ride on;
+     opt.layout: other places than the trip's own, null for none; opt.seq, opt.turns: pack the rows in this sequence of
+     pallets, with these turned. Returns the pallets as rectangles (items), what still fits (slots) and the figures. */
   E.loadPlan = function (trip, opt) {
     opt = opt || {};
-    var veh = E.veh(trip), L = veh.len, W = veh.wid, EPS = 0.01;
-    var stops = opt.stops || trip.stops;
+    var veh = E.veh(trip), L = veh.len, W = veh.wid;
+    var stops = opt.stops || trip.stops, hand = opt.layout !== undefined ? opt.layout : trip.layout, turns = opt.turns || {};
     var pOrder = {}, dOrder = {};
     stops.forEach(function (s, i) { if (s.kind !== 'via') (s.kind === 'pickup' ? pOrder : dOrder)[s.loc] = i; });
     function pi(c) { return pOrder[c.from] != null ? pOrder[c.from] : 50; }
@@ -1593,49 +1720,81 @@ TS.CFG.standalone = true;
       return (pi(a.c) - pi(b.c)) || (manual ? 0 : (di(b.c) - di(a.c))) || (a.seq - b.seq);
     });
 
-    var rows = [], items = [], groups = [], weight = 0, cur = null, outPos = 0;
+    var rows = [], items = [], groups = [], slots = [], weight = 0, cur = null, outPos = 0;
     var byOwner = { AGS: { pallets: 0, positions: 0 }, SPX: { pallets: 0, positions: 0 } };
+    function share(it) { return perStack({ l: it.l, w: it.w }, veh); }              // floor positions under one stack, the way it stands
     lines.forEach(function (ln, gi) {
       var c = ln.c, pt = E.ptype(c), n = Math.max(0, Number(c.pallets) || 0), stack = E.canStack(c, veh);
       var stacks = stack ? Math.ceil(n / R.stackPer) : n, left = n, h = Math.min(E.palletH(c), veh.hgt);
-      var g = { cargo: c, proposed: ln.proposed, need: E.positionsFor(c, veh), di: di(c), pi: pi(c), items: [], stacks: stacks,
+      var g = { cargo: c, proposed: ln.proposed, need: 0, di: di(c), pi: pi(c), items: [], stacks: stacks,
                 stackDenied: !!c.stackable && !stack, x0: null, x1: null };
       for (var k = 0; k < stacks; k++) {
-        var lv = stack ? Math.min(R.stackPer, left) : 1;
+        var lv = stack ? Math.min(R.stackPer, left) : 1, key = c.id + '#' + k, at = hand && !ln.proposed ? hand[key] : null, r = at ? !!at.r : !!turns[key];
         left -= lv;
-        if (!cur || cur.used + pt.w > W + EPS) { cur = { x: cur ? cur.x + cur.depth : 0, depth: 0, used: 0, items: [], slots: [] }; rows.push(cur); }
-        var it = { cargo: c.id, owner: c.owner, to: c.to, state: ln.proposed ? 'proposed' : 'cargo', gi: gi, x: cur.x, y: 0, l: pt.l, w: pt.w, h: h,
-                   levels: lv, ptype: pt.id, out: false };
-        cur.items.push(it); cur.used += pt.w; cur.depth = Math.max(cur.depth, pt.l);
+        var it = { key: key, cargo: c.id, owner: c.owner, to: c.to, state: ln.proposed ? 'proposed' : 'cargo', gi: gi, pi: g.pi, di: g.di, x: 0, y: 0,
+                   l: r ? pt.w : pt.l, w: r ? pt.l : pt.w, r: r, h: h, levels: lv, ptype: pt.id, out: false };
         items.push(it); g.items.push(it);
       }
       groups.push(g);
       weight += Number(c.weight) || 0;
-      if (byOwner[c.owner]) { byOwner[c.owner].pallets += n; byOwner[c.owner].positions += g.need; }
-    });
-    var usedLen = cur ? cur.x + cur.depth : 0, front = usedLen;
-    items.forEach(function (it) { if (it.x + it.l > L + EPS) { it.out = true; outPos += perStack(TS.PALLETS[it.ptype], veh); } });
-    groups.forEach(function (g) {
-      g.items.forEach(function (it) { g.x0 = g.x0 == null ? it.x : Math.min(g.x0, it.x); g.x1 = g.x1 == null ? it.x + it.l : Math.max(g.x1, it.x + it.l); });
+      if (byOwner[c.owner]) byOwner[c.owner].pallets += n;
     });
 
-    /* what still fits, counted in standard pallets: beside the last pallet first, then row by row to the doors */
-    var slots = [], sl = R.slotL, sw = R.slotW, j, s;
-    if (cur && cur.x + Math.max(cur.depth, sl) <= L + EPS) {
-      var beside = Math.floor((W - cur.used + EPS) / sw);
-      for (j = 0; j < beside; j++) { s = { x: cur.x, y: 0, l: sl, w: sw }; cur.slots.push(s); slots.push(s); }
-      if (beside) front = cur.x + Math.max(cur.depth, sl);
+    var usedLen = 0, j, s;
+    if (!hand) {
+      /* row by row across the trailer: a pallet joins the row while there is width left for it */
+      var line = items;
+      if (opt.seq) {
+        var rank = {};
+        opt.seq.forEach(function (k2, i2) { rank[k2] = i2; });
+        line = items.map(function (it2, i2) { return { it: it2, k: rank[it2.key] != null ? rank[it2.key] : 9999 + i2 }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.it; });
+      }
+      line.forEach(function (it2) {
+        if (!cur || cur.used + it2.w > W + EPS) { cur = { x: cur ? cur.x + cur.depth : 0, depth: 0, used: 0, items: [], slots: [] }; rows.push(cur); }
+        it2.x = cur.x; cur.items.push(it2); cur.used += it2.w; cur.depth = Math.max(cur.depth, it2.l);
+      });
+      usedLen = cur ? cur.x + cur.depth : 0;
+      items.forEach(function (it2) { it2.out = it2.x + it2.l > L + EPS; });
+      /* what still fits, counted in standard pallets: beside the last pallet first, then row by row to the doors */
+      var front = usedLen, sl = R.slotL, sw = R.slotW;
+      if (cur && cur.x + Math.max(cur.depth, sl) <= L + EPS) {
+        var beside = Math.floor((W - cur.used + EPS) / sw);
+        for (j = 0; j < beside; j++) { s = { x: cur.x, y: 0, l: sl, w: sw }; cur.slots.push(s); slots.push(s); }
+        if (beside) front = cur.x + Math.max(cur.depth, sl);
+      }
+      for (var x = front; x + sl <= L + EPS; x += sl) {
+        var row = { x: x, depth: sl, used: 0, items: [], slots: [] };
+        for (j = 0; j < across(sw, veh); j++) { s = { x: x, y: 0, l: sl, w: sw }; row.slots.push(s); slots.push(s); }
+        rows.push(row);
+      }
+      /* spread each row across the width */
+      rows.forEach(function (r2) {
+        var all = r2.items.concat(r2.slots), total = all.reduce(function (n2, e) { return n2 + e.w; }, 0);
+        var gap = clamp((W - total) / (all.length + 1), 0, 10), y = gap;
+        all.forEach(function (e) { e.y = y; y += e.w + gap; });
+      });
+    } else {
+      /* placed by hand: every pallet where it was put, as long as it fits there; the others find a place around them */
+      var stand = [], loose = [], wait = 0;
+      items.forEach(function (it2) {
+        var a = it2.state === 'proposed' ? null : hand[it2.key];
+        if (a) { it2.x = a.x; it2.y = a.y; }
+        if (a && a.x >= -TOL && a.y >= -TOL && a.x + it2.l <= L + TOL && a.y + it2.w <= W + TOL && !stand.some(function (o) { return hits(it2, o); })) stand.push(it2);
+        else loose.push(it2);
+      });
+      loose.forEach(function (it2) {
+        var a = seatFor(it2, stand, L, W);
+        if (a) { it2.x = a.x; it2.y = a.y; stand.push(it2); }
+        else { it2.out = true; it2.x = L + 4 + Math.floor(wait / 2) * 50; it2.y = wait % 2 ? W - it2.w : 0; wait++; }
+      });
+      stand.forEach(function (it2) { usedLen = Math.max(usedLen, it2.x + it2.l); });
+      slots = slotsBetween(stand, L, W);
     }
-    for (var x = front; x + sl <= L + EPS; x += sl) {
-      var row = { x: x, depth: sl, used: 0, items: [], slots: [] };
-      for (j = 0; j < across(sw, veh); j++) { s = { x: x, y: 0, l: sl, w: sw }; row.slots.push(s); slots.push(s); }
-      rows.push(row);
-    }
-    /* spread each row across the width */
-    rows.forEach(function (r) {
-      var all = r.items.concat(r.slots), total = all.reduce(function (n, e) { return n + e.w; }, 0);
-      var gap = Math.max(0, Math.min((W - total) / (all.length + 1), 10)), y = gap;
-      all.forEach(function (e) { e.y = y; y += e.w + gap; });
+    items.forEach(function (it2) { if (it2.out) outPos += share(it2); });
+    groups.forEach(function (g) {
+      g.need = half(g.items.reduce(function (n, it2) { return n + share(it2); }, 0));
+      if (byOwner[g.cargo.owner]) byOwner[g.cargo.owner].positions += g.need;
+      g.items.forEach(function (it2) { g.x0 = g.x0 == null ? it2.x : Math.min(g.x0, it2.x); g.x1 = g.x1 == null ? it2.x + it2.l : Math.max(g.x1, it2.x + it2.l); });
     });
 
     var used = groups.reduce(function (n, g) { return n + g.need; }, 0);
@@ -1644,18 +1803,30 @@ TS.CFG.standalone = true;
     var reserve = Math.max(0, Math.min((trip.share && trip.share.reserve) || 0, freeAll));
     slots.forEach(function (sl2, i) { sl2.state = i < reserve ? 'reserved' : 'free'; });
 
-    /* a line nearer the doors that leaves later than a line deeper in blocks it */
-    var blocks = [];
-    for (var a = 0; a < groups.length; a++) {
-      for (var b = a + 1; b < groups.length; b++) {
-        if (groups[a].di < groups[b].di) blocks.push({ blocked: groups[a], by: groups[b] });
-      }
+    /* blocks: freight nearer the doors that leaves later than freight deeper in. stuck: freight that is loaded later than
+       freight standing between it and the doors (only possible when somebody placed the pallets) */
+    var blocks = [], stuck = [], a, b;
+    if (!hand) {
+      for (a = 0; a < groups.length; a++) for (b = a + 1; b < groups.length; b++) if (groups[a].di < groups[b].di) blocks.push({ blocked: groups[a], by: groups[b] });
+    } else {
+      var seen = {}, once = function (list, tag, inn, outer) {
+        inn.bad = true;
+        var k = tag + inn.gi + '|' + outer.gi;
+        if (!seen[k]) { seen[k] = 1; list.push({ blocked: groups[inn.gi], by: groups[outer.gi] }); }
+      };
+      items.forEach(function (p) {
+        items.forEach(function (q) {
+          if (p.out || q.out || !behind(p, q) || !sameLane(p, q)) return;
+          if (p.di < q.di) once(blocks, 'b', p, q);
+          if (p.pi > q.pi) once(stuck, 's', p, q);
+        });
+      });
     }
     return {
-      cap: veh.positions, len: L, wid: W, hgt: veh.hgt, rows: rows, items: items, slots: slots, groups: groups, manual: manual,
+      cap: veh.positions, len: L, wid: W, hgt: veh.hgt, rows: rows, items: items, slots: slots, groups: groups, manual: manual, hand: !!hand,
       used: used, usedConfirmed: used - proposedPos, proposedPos: proposedPos, usedLen: usedLen,
       reserve: reserve, free: freeAll - reserve, freeAll: freeAll, overflow: outPos ? half(outPos) : 0,
-      weight: weight, maxLbs: veh.maxLbs, overweight: weight > veh.maxLbs, blocks: blocks, byOwner: byOwner,
+      weight: weight, maxLbs: veh.maxLbs, overweight: weight > veh.maxLbs, blocks: blocks, stuck: stuck, byOwner: byOwner,
       stackDenied: groups.filter(function (g) { return g.stackDenied; })
     };
   };
@@ -1667,11 +1838,18 @@ TS.CFG.standalone = true;
     return Math.max(0, Math.floor(Math.min(trip.share.positions, lp.free)));
   };
 
+  /* the lines as they stand from the nose to the doors */
+  E.lineOrder = function (lp) {
+    var gs = lp.groups.filter(function (g) { return !g.proposed; });
+    if (!lp.hand) return gs;
+    function mid(g) { return g.items.length ? g.items.reduce(function (n, it) { return n + it.x + it.l / 2; }, 0) / g.items.length : 9999; }
+    return gs.map(function (g, i) { return { g: g, m: mid(g), i: i }; }).sort(function (a, b) { return (a.m - b.m) || (a.i - b.i); }).map(function (o) { return o.g; });
+  };
   /* Moving one line of cargo to another place in the loading order (dragging it on the floor plan).
      toIndex counts the gaps between the other lines, 0 = deepest, at the nose. Freight is loaded dock by dock, so a
      line can only move among the lines loaded at the same dock: a refusal always says why. */
   E.reorder = function (trip, cargoId, toIndex) {
-    var gs = E.loadPlan(trip).groups.filter(function (g) { return !g.proposed; });
+    var gs = E.lineOrder(E.loadPlan(trip));
     var ids = gs.map(function (g) { return g.cargo.id; }), me = gs[ids.indexOf(cargoId)];
     if (!me) return { ok: false, why: '找不到这批货。' };
     var rest = gs.filter(function (g) { return g !== me; });
@@ -1690,6 +1868,100 @@ TS.CFG.standalone = true;
     trip.cargo.sort(function (a, b) { return (rank[a.id] != null ? rank[a.id] : 999) - (rank[b.id] != null ? rank[b.id] : 999); });
     trip.manualOrder = true;
     return trip;
+  };
+
+  /* ---- placing single pallets by hand.  An arrangement { layout, manualOrder, order } says how the load stands: it is
+     what undo goes back to, and what a drag, a turn or a new order produces. Nothing here changes the trip itself. */
+  E.arrangement = function (trip) {
+    return { layout: trip.layout ? JSON.parse(JSON.stringify(trip.layout)) : null, manualOrder: !!trip.manualOrder, order: trip.cargo.map(function (c) { return c.id; }) };
+  };
+  E.arrange = function (trip, a) {
+    E.applyOrder(trip, a.order);
+    trip.manualOrder = !!a.manualOrder;
+    trip.layout = a.layout ? JSON.parse(JSON.stringify(a.layout)) : null;
+    return trip;
+  };
+  /* the trip as it would stand with this arrangement */
+  E.arranged = function (trip, a) { return E.arrange(Object.assign({}, trip, { cargo: trip.cargo.slice() }), a); };
+  /* what the load looks like, whichever pallet of a line stands where: two arrangements with the same picture are the same */
+  E.picture = function (lp) {
+    return lp.items.map(function (it) { return [it.cargo, it.levels, r1(it.x), r1(it.y), r1(it.l), r1(it.w), it.out ? 1 : 0].join(','); }).sort().join('|');
+  };
+  function placesOf(lp) {
+    var lay = {};
+    lp.items.forEach(function (it) { if (!it.out && it.state !== 'proposed') lay[it.key] = { x: r1(it.x), y: r1(it.y), r: it.r ? 1 : 0 }; });
+    return lay;
+  }
+  function itemOf(lp, key) { return lp.items.filter(function (it) { return it.key === key; })[0] || null; }
+  function wellInside(cx, cy, o) { return Math.abs(cx - o.x - o.l / 2) < o.l * 0.32 && Math.abs(cy - o.y - o.w / 2) < o.w * 0.32; }
+
+  /* Where a pallet lands when it is let go with its corner at (x, y): the closest place it fits, or, over the middle of
+     another pallet, that one's place while the other takes its own. null: nowhere near.
+     turned: which way it should stand (left out: the way it stands now) */
+  E.landing = function (lp, key, x, y, turned) {
+    var me = itemOf(lp, key), L = lp.len, W = lp.wid;
+    if (!me) return null;
+    var flip = turned != null && !!turned !== me.r, l = flip ? me.w : me.l, w = flip ? me.l : me.w, r = flip ? !me.r : me.r;
+    var obs = lp.items.filter(function (o) { return !o.out && o.key !== key; });
+    x = clamp(x, 0, Math.max(0, L - l)); y = clamp(y, 0, Math.max(0, W - w));
+    var over = me.out ? null : obs.filter(function (o) { return wellInside(x + l / 2, y + w / 2, o); })[0];
+    if (over && over.state !== 'proposed') {
+      var rest = obs.filter(function (o) { return o !== over; });
+      var a = closestSpot(l, w, over.x + (over.l - l) / 2, over.y + (over.w - w) / 2, rest, L, W, 14);
+      var b = a && closestSpot(over.l, over.w, me.x + (me.l - over.l) / 2, me.y + (me.w - over.w) / 2, rest.concat([a]), L, W, 14);
+      if (b) return { x: a.x, y: a.y, l: l, w: w, r: r, swap: over.key, back: { x: b.x, y: b.y } };
+    }
+    var p = closestSpot(l, w, x, y, obs, L, W, 60);
+    return p ? { x: p.x, y: p.y, l: l, w: w, r: r } : null;
+  };
+  function handed(trip, layout) { var a = E.arrangement(trip); a.layout = layout; return a; }
+  /* the arrangement after that landing */
+  E.moved = function (trip, lp, key, land) {
+    var lay = placesOf(lp);
+    lay[key] = { x: r1(land.x), y: r1(land.y), r: land.r ? 1 : 0 };
+    if (land.swap) lay[land.swap] = { x: r1(land.back.x), y: r1(land.back.y), r: lay[land.swap].r };
+    return handed(trip, lay);
+  };
+  /* turned by 90 degrees where it stands, or as close to it as there is room. null: no room */
+  E.turned = function (trip, key) {
+    var lp = E.loadPlan(trip), me = itemOf(lp, key);
+    if (!me) return null;
+    var obs = lp.items.filter(function (o) { return !o.out && o.key !== key; });
+    var p = closestSpot(me.w, me.l, me.x + (me.l - me.w) / 2, me.y + (me.w - me.l) / 2, obs, lp.len, lp.wid, 60);
+    return p ? E.moved(trip, lp, key, { x: p.x, y: p.y, r: !me.r }) : null;
+  };
+  /* all pallets packed again row by row, in the sequence they stand in now; flags: which are turned */
+  function repack(trip, lp, turns, seq) {
+    seq = seq || lp.items.filter(function (it) { return it.state !== 'proposed'; }).slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); }).map(function (it) { return it.key; });
+    var np = E.loadPlan(trip, { layout: null, seq: seq, turns: turns });
+    return { lp: np, layout: np.items.some(function (it) { return it.out; }) ? null : placesOf(np) };
+  }
+  function turnsOf(lp) { var t = {}; lp.items.forEach(function (it) { if (it.r) t[it.key] = 1; }); return t; }
+  /* a whole line turned (back, when all of it already is). null: it would not fit any more */
+  E.turnedLine = function (trip, cargoId) {
+    var lp = E.loadPlan(trip), t = turnsOf(lp), mine = lp.items.filter(function (it) { return it.cargo === cargoId; }), on = mine.some(function (it) { return !it.r; });
+    mine.forEach(function (it) { if (on) t[it.key] = 1; else delete t[it.key]; });
+    var p = repack(trip, lp, t);
+    return p.layout ? handed(trip, p.layout) : null;
+  };
+  /* the gaps closed, nose first; null when that gains nothing */
+  E.closedUp = function (trip, lp) {
+    lp = lp || E.loadPlan(trip);
+    if (!lp.hand) return null;
+    var p = repack(trip, lp, turnsOf(lp));
+    return p.layout && p.lp.freeAll > lp.freeAll ? { arrangement: handed(trip, p.layout), gain: p.lp.freeAll - lp.freeAll } : null;
+  };
+  /* a whole line at another place in the order: the rows are packed again, turned pallets stay turned */
+  E.reordered = function (trip, order) {
+    var lp = E.loadPlan(trip), t = turnsOf(lp), a = { layout: null, manualOrder: true, order: order };
+    if (!Object.keys(t).length) return a;
+    var seq = [];
+    order.forEach(function (id) {
+      lp.items.filter(function (it) { return it.cargo === id; }).sort(function (p, q) { return (p.x - q.x) || (p.y - q.y); }).forEach(function (it) { seq.push(it.key); });
+    });
+    var p = repack(trip, lp, t, seq);
+    a.layout = p.layout;
+    return a;
   };
 
   /* --------------------------------------------------- trying a request out */
@@ -2454,7 +2726,7 @@ TS.CFG.standalone = true;
     var trip = {
       id: d.id || ('T-' + (++st.seq[d.owner])), owner: d.owner, branch: hub(stops[0].loc), status: mode === 'draft' ? 'draft' : 'ready',
       vehicle: d.vehicle || '53', carrier: d.carrier || '', driver: d.driver || '', truckNo: d.truckNo || '', lead: d.lead || me().person,
-      stops: stops, cargo: buildCargo(d, stops), manualOrder: !!d.manualOrder,
+      stops: stops, cargo: buildCargo(d, stops), manualOrder: !!d.manualOrder, layout: d.layout || null,
       share: { open: false, positions: 0, reserve: 0, deadline: null, note: '', allowPickup: true, allowDrop: false },
       cost: { linehaul: Number(d.linehaul) || 0, note: d.payNote || '' }, delayMin: 0, exceptions: [], comments: [], exec: { i: 0, phase: 'enroute' }, cw: null, createdAt: at, lastAt: at
     };
@@ -2469,7 +2741,7 @@ TS.CFG.standalone = true;
   S.updateTrip = act(function (id, d, mode) {
     var trip = S.trip(id), at = stamp(trip);
     trip.vehicle = d.vehicle; trip.carrier = d.carrier || ''; trip.driver = d.driver || ''; trip.truckNo = d.truckNo || ''; trip.lead = d.lead || trip.lead;
-    trip.stops = buildStops(d); trip.branch = hub(trip.stops[0].loc); trip.cargo = buildCargo(d, trip.stops); trip.manualOrder = !!d.manualOrder;
+    trip.stops = buildStops(d); trip.branch = hub(trip.stops[0].loc); trip.cargo = buildCargo(d, trip.stops); trip.manualOrder = !!d.manualOrder; trip.layout = d.layout || null;
     trip.cost.linehaul = Number(d.linehaul) || 0; trip.cost.note = d.payNote || '';
     bookLines(trip, at);
     trip.status = mode === 'draft' ? 'draft' : 'ready';
@@ -2537,31 +2809,21 @@ TS.CFG.standalone = true;
   });
 
   /* ------------------------------------------------- the order on the floor */
-  var keepOrder = act(function (trip, cargoId, order) {
-    var at = stamp(trip), live = running(trip);
-    E.applyOrder(trip, order);
-    var c = trip.cargo.filter(function (x) { return x.id === cargoId; })[0];
-    var last = st.activity[st.activity.length - 1];
-    if (last && last.trip === trip.id && last.role === me().id && last.text.indexOf('调整装载顺序') === 0) { last.at = at; last.text = '调整装载顺序（多次拖动）'; }
-    else {
-      log(trip, at, 'act', '调整装载顺序：移动了 ' + coName(c.owner) + ' 送 ' + TS.LOCS[c.to].code + ' 的 ' + c.pallets + ' 板', live ? 'all' : 'ops');
-      if (live) notify(whsOf(trip), trip, trip.id + ' 的装载顺序有调整，请以最新装载图为准', at);
-    }
+  /* a new way to stand the load on the floor (a drag, a turn, an undo): see E.arrangement. The feed keeps one line for a
+     row of changes, and the docks are told once */
+  var keepPlan = act(function (trip, plan) {
+    var at = stamp(trip), live = running(trip), last = st.activity[st.activity.length - 1];
+    E.arrange(trip, plan);
+    if (last && last.trip === trip.id && last.role === me().id && last.text === '调整了装载图') { last.at = at; return; }
+    log(trip, at, 'act', '调整了装载图', live ? 'all' : 'ops');
+    if (live) notify(whsOf(trip), trip, trip.id + ' 的装载图有调整，请以最新的为准', at);
   });
-  /* dragging a line of cargo to another place; a refusal comes back with the reason and changes nothing */
-  S.reorder = function (tripId, cargoId, toIndex) {
-    var trip = S.trip(tripId), r = E.reorder(trip, cargoId, toIndex);
-    if (!r.ok || r.same) return r;
-    keepOrder(trip, cargoId, r.order);
-    r.blocks = E.loadPlan(trip).blocks.length;
-    return r;
+  S.arrange = function (tripId, plan) {
+    var trip = S.trip(tripId);
+    if (!trip || !S.can(me().id, 'order', trip)) return { ok: false, why: '这趟车现在不能改装载图。' };
+    keepPlan(trip, plan);
+    return { ok: true };
   };
-  S.autoOrder = act(function (tripId) {
-    var trip = S.trip(tripId), at = stamp(trip), live = running(trip);
-    trip.manualOrder = false;
-    log(trip, at, 'act', '装载顺序恢复为智能排列：后卸的货靠车头', live ? 'all' : 'ops');
-    if (live) notify(whsOf(trip), trip, trip.id + ' 的装载顺序有调整，请以最新装载图为准', at);
-  });
 
   /* -------------------------------------------------------- share requests */
   function cleanCargo(c) {
@@ -3834,7 +4096,6 @@ TS.CFG.standalone = true;
     "完善车次信息并提交": "Complete the trip details and submit",
     "去完善": "Complete",
     "待配载订单": "Bookings to plan",
-    "下面第{}步一键配车": "One-click planning in step {0} below",
     "运输中": "In transit",
     "等对方处理": "Waiting on others",
     "把消息变成订单": "Turn a message into a booking",
@@ -4400,7 +4661,6 @@ TS.CFG.standalone = true;
     "开放{}个板位，申请截止{}": "{0} positions open, requests until {1}",
     "{}仓这{}板{}前备好，车到了直接进{}号门": "These {1} pallets at the {0} dock will be staged by {2}; send the truck straight to door {3}",
     "这趟车没有经过这一步": "This trip did not go through this step",
-    "按住拖动，可以调整装载顺序": "Hold and drag to change the loading order",
     "取消车次": "Cancel trip",
     "不停": "No stop",
     "可以拖动": "draggable",
@@ -4872,7 +5132,6 @@ TS.CFG.standalone = true;
     "恢复建议": "Back to the suggestion",
     "可以推送": "Ready to push",
     "{}确认账单{}": "{0} to confirm bill {1}",
-    "可拖动调整顺序": "Drag to change the order",
     "没有搭车，不用对账": "No co-load, nothing to settle",
     "车次确认后才能推送": "Can be pushed once the trip is confirmed",
     "开放": "Open",
@@ -5125,11 +5384,6 @@ TS.CFG.standalone = true;
     "撤回共享空间": "Shared space withdrawn",
     "确认车次，关闭共享申请": "Trip confirmed, co-load requests closed",
     "车次已取消": "Trip canceled",
-    "调整装载顺序": "Load order changed",
-    "调整装载顺序（多次拖动）": "Load order changed (several moves)",
-    "移动了{}送{}的{}板": "moved {0}'s {2} pallets for {1}",
-    "{}的装载顺序有调整，请以最新装载图为准": "The load order of {0} changed; please use the latest load plan",
-    "装载顺序恢复为智能排列": "Load order back to automatic",
     "修改后重新提交申请": "Changed the request and sent it again",
     "{}修改了{}的搭车申请，等你审批": "{0} changed the co-load request on {1}; it waits for your approval",
     "撤回搭车申请": "Co-load request withdrawn",
@@ -5273,9 +5527,6 @@ TS.CFG.standalone = true;
     "这个页面没有显示出来": "This page did not show",
     "回到首页": "Back to home",
     "这一步没有完成，请再试一次，或者重置演示": "This step did not finish. Try again, or reset the demo",
-    "这批货不能放到那里": "This freight cannot go there",
-    "顺序已调整，但有货会被挡住，见图下面的提示": "Order changed, but some freight is blocked; see the note under the picture",
-    "顺序已调整，剩余空间已重算": "Order changed, free space recalculated",
     "有改动未推送": "Changes not pushed",
     "待放行": "Awaiting release",
     "已拆柜": "Container unloaded",
@@ -5300,7 +5551,33 @@ TS.CFG.standalone = true;
     "这不像是{}的{}（应以{}开头，中间没有空格）": "This does not look like an {0} {1} (it should start with {2} and have no blanks)",
     "{}号门{}有另一趟车在装，{}请走{}号门": "Another truck is loading at door {0} {1}; {2}, please use door {3}",
     "{}以后{}只开{}号门，司机到了按门铃": "After {0} {1} opens only door {2}; driver, please ring the bell",
-    "向客户{}收": "Charged to {0}"
+    "向客户{}收": "Charged to {0}",
+    "单块": "Pallet",
+    "整批": "Shipment",
+    "转向": "Turn",
+    "撤销": "Undo",
+    "重做": "Redo",
+    "智能排列": "Auto-arrange",
+    "按住一块板拖动": "Drag any pallet",
+    "有货会被挡住": "Some freight is blocked in",
+    "拖动单块还是整批": "Move one pallet or the whole shipment",
+    "放不下，松手回到原处": "No room here, let go to put it back",
+    "先点一块板，再转向": "Click a pallet first, then turn it.",
+    "这里转不开，先腾出一点位置": "No room to turn it here. Make some space first.",
+    "转过来就装不下了": "It would not fit any more when turned.",
+    "把空隙靠紧，还能多放{}板": "Close the gaps to fit {0} more.",
+    "靠紧": "Close gaps",
+    "这趟车现在不能改装载图": "The load plan of this trip can't be changed now.",
+    "调整了装载图": "Load plan changed",
+    "{}的装载图有调整，请以最新的为准": "{0}: the load plan has changed, please use the latest one",
+    "这一步没有完成，请再试一次": "That did not work, please try again.",
+    "按住拖动": "Drag to move",
+    "点一下选中，再按「转向」": "Click to pick it, then press Turn",
+    "放这里": "Put it here",
+    "和这块交换": "Swap with this one",
+    "到{}装车时，送{}的货进不去": "When loading at {0}, the {1} freight cannot get in",
+    "外面已经有先装的货": "freight loaded earlier stands in front of it",
+    "拖动、转向、撤销": "drag, turn, undo"
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -5323,6 +5600,7 @@ TS.CFG.standalone = true;
     cm: { open: {}, reply: null },              // comment threads: which are open, which comment is being replied to
     internal: false,                            // the composer's "内部备注" switch
     view3d: false, soft: null, seen: {},
+    loadLine: false, sel: null, hist: {},       // the load editor: move whole lines or single pallets; the pallet picked; undo and redo per drawing
     q: {}, login: null                          // the ?key=value part of the route; what is picked on the sign-in page
   };
 
@@ -5469,7 +5747,7 @@ TS.CFG.standalone = true;
   function tipFor(g, role, drag) {
     var c = g.cargo, co = TS.CO[c.owner].name, pt = E.ptype(c), dest = E.locLabel(c.to);
     var size = c.pallets + ' 板 · ' + pt.name + ' ' + pt.size + ' in → ' + dest + '\n占 ' + E.pos(g.need) + ' 个板位' + (g.stacks < c.pallets ? '（叠成 ' + g.stacks + ' 垛）' : '');
-    var tail = drag ? '\n按住拖动，可以调整装载顺序' : '';
+    var tail = drag ? '\n按住拖动；点一下选中，再按「转向」' : '';
     if (g.proposed) return '拟加入 · ' + co + '\n' + size;
     if (!U.canDetail(role, c)) return co + ' 的货\n' + size + tail;
     return co + ' · ' + c.ref + (c.desc ? ' · ' + c.desc : '') + '\n' + size + '\n' + E.num(c.weight) + ' lbs' + tail;
@@ -5507,7 +5785,7 @@ TS.CFG.standalone = true;
     function Y(y) { return top + pad + y * k; }
     var s = '<svg class="trailer-svg" style="max-width:' + Math.round(W * 1.3) + 'px" viewBox="0 0 ' + f1(W) + ' ' + f1(H) + '" role="img" aria-label="车厢平面图：已占 ' +
       E.pos(lp.used) + ' 个板位，共 ' + lp.cap + ' 个，还能放 ' + lp.free + ' 板"' +
-      (opt.drag ? ' data-ctx="' + esc(opt.drag) + '" data-x0="' + (cab + pad) + '" data-k="' + k + '" data-vw="' + f1(W) + '" data-y0="' + top + '" data-bh="' + f1(bh) + '" data-vh="' + f1(H) + '"' : '') + '>' +
+      (opt.drag ? ' data-ctx="' + esc(opt.drag) + '" data-x0="' + (cab + pad) + '" data-k="' + k + '" data-vw="' + f1(W) + '" data-y0="' + top + '" data-bh="' + f1(bh) + '" data-vh="' + f1(H) + '" data-yp="' + (top + pad) + '"' : '') + '>' +
       '<text class="t-cap" x="33" y="15" text-anchor="middle">车头</text><text class="t-cap" x="' + f1(cab + bw) + '" y="15" text-anchor="end">车尾 · 车门</text>' +
       '<rect x="8" y="' + (top + 9) + '" width="50" height="' + f1(bh - 18) + '" rx="11" class="c-cab"/>' +
       '<rect x="14" y="' + (top + 20) + '" width="13" height="' + f1(bh - 40) + '" rx="4" class="c-glass"/>' +
@@ -5526,18 +5804,20 @@ TS.CFG.standalone = true;
         '" height="' + f1(e.w * k - 3) + '" rx="4" ' + fillOf(e) + (e.state === 'free' ? ' stroke-dasharray="3 3"' : '') + '/>' +
         (e.state === 'reserved' ? '<text class="tl res" x="' + f1(X(e.x) + e.l * k / 2) + '" y="' + f1(Y(e.y) + e.w * k / 2 + 4) + '">' + (TS.I18N && TS.I18N.lang === 'en' ? 'Rsv' : '预留') + '</text>' : '') + '</g>';
     });
-    var gi = 0;
+    var sel = opt.drag && V.sel && V.sel.ctx === opt.drag ? V.sel : null, place = {};
+    E.lineOrder(lp).forEach(function (g, i) { place[g.cargo.id] = i; });
     lp.groups.forEach(function (g) {
       var off = opt.dim && opt.dim(g.cargo), drag = !!opt.drag && !g.proposed;
       s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(g.cargo.id) + '" data-tip="' + esc(tipFor(g, role, drag)) + '"' +
-        (drag ? ' data-drag="1" data-gi="' + gi + '" data-gx0="' + f1(g.x0) + '" data-gx1="' + f1(g.x1) + '" data-label="' + esc(TS.CO[g.cargo.owner].name + ' · ' + g.cargo.pallets + ' 板 → ' + TS.LOCS[g.cargo.to].code) + '"' : '') + '>';
-      if (!g.proposed) gi++;
+        (drag ? ' data-drag="1" data-gi="' + place[g.cargo.id] + '" data-gx0="' + f1(g.x0) + '" data-gx1="' + f1(g.x1) + '" data-label="' + esc(TS.CO[g.cargo.owner].name + ' · ' + g.cargo.pallets + ' 板 → ' + TS.LOCS[g.cargo.to].code) + '"' : '') + '>';
       g.items.forEach(function (it) {
         var co = coCls(it.owner), pcls = it.state === 'proposed' ? ' p-' + co : '', sub = it.levels > 1 ? '叠×' + it.levels : (PT_MARK[it.ptype] || '');
         var x = X(it.out ? Math.min(it.x, lp.len + 150 - it.l) : it.x) + (it.out ? 22 : 0), y = Y(it.y), w = it.l * k, h = it.w * k;
-        s += '<rect x="' + f1(x + 1) + '" y="' + f1(y + 1) + '" width="' + f1(w - 2) + '" height="' + f1(h - 2) + '" rx="4" ' + fillOf(it) + (it.out ? ' stroke="var(--err)" stroke-width="2"' : '') + '/>' +
+        var on = sel && (V.loadLine ? sel.cargo === it.cargo : sel.key === it.key);
+        s += '<g class="pl' + (on ? ' sel' : '') + (it.bad ? ' blk' : '') + '"' + (drag ? ' data-p="' + esc(it.key) + '"' : '') + '>' +
+          '<rect x="' + f1(x + 1) + '" y="' + f1(y + 1) + '" width="' + f1(w - 2) + '" height="' + f1(h - 2) + '" rx="4" ' + fillOf(it) + (it.out ? ' stroke="var(--err)" stroke-width="2"' : '') + '/>' +
           '<text class="tl' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + (sub ? h / 2 - 1 : h / 2 + 4)) + '">' + TS.LOCS[it.to].code + '</text>' +
-          (sub ? '<text class="tl sub' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + h / 2 + 11) + '">' + sub + '</text>' : '');
+          (sub ? '<text class="tl sub' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + h / 2 + 11) + '">' + sub + '</text>' : '') + '</g>';
       });
       s += '</g>';
     });
@@ -5554,9 +5834,23 @@ TS.CFG.standalone = true;
     function pt(x, d, z) { return [ox + x * kx + d * dx, oy - z * kz - d * dy]; }       // d: distance from the near side
     function P(x, d, z) { var q = pt(x, d, z); return f1(q[0]) + ',' + f1(q[1]); }
     function poly(pts, attr) { return '<polygon points="' + pts.join(' ') + '" ' + attr + '/>'; }
-    var byId = {}, frontY = {};
+    var byId = {}, boxes = lp.items.filter(function (it) { return !it.out; }), T = 0.3;
     lp.groups.forEach(function (g) { byId[g.cargo.id] = g; });
-    lp.items.forEach(function (it) { frontY[it.x] = Math.max(frontY[it.x] == null ? -1 : frontY[it.x], it.y); });
+    /* does a hide behind b, seen from the near side at the doors? */
+    function before(a, b) { return (a.x + a.l <= b.x + T || a.y + a.w <= b.y + T) && !(b.x + b.l <= a.x + T || b.y + b.w <= a.y + T); }
+    /* far boxes first, so nearer ones cover them */
+    function farFirst() {
+      var done = [], state = boxes.map(function () { return 0; });
+      function visit(i) {
+        if (state[i]) return;
+        state[i] = 1;
+        boxes.forEach(function (o, j) { if (j !== i && before(o, boxes[i])) visit(j); });
+        done.push(boxes[i]);
+      }
+      boxes.map(function (it, i) { return i; }).sort(function (i, j) { return (boxes[i].y - boxes[j].y) || (boxes[i].x - boxes[j].x); }).forEach(visit);
+      return done;
+    }
+    function faceOpen(it) { return !boxes.some(function (o) { return o !== it && o.y >= it.y + it.w - T && o.x < it.x + it.l - 8 && o.x + o.l > it.x + 8; }); }
 
     var s = '<svg class="trailer-svg" style="max-width:' + Math.round(W * 1.3) + 'px" viewBox="0 0 ' + f1(W) + ' ' + f1(H) + '" role="img" aria-label="车厢立体示意图：已占 ' +
       E.pos(lp.used) + ' 个板位，共 ' + lp.cap + ' 个">' +
@@ -5572,8 +5866,7 @@ TS.CFG.standalone = true;
       var x0 = e.x + 2, x1 = e.x + e.l - 2, d0 = Wd - e.y - e.w + 2, d1 = Wd - e.y - 2, flat = [P(x0, d0, 0), P(x1, d0, 0), P(x1, d1, 0), P(x0, d1, 0)];
       s += e.state === 'reserved' ? '<g data-tip="预留板位：不开放申请">' + poly(flat, 'fill="url(#hx-res)" class="b3-res"') + '</g>' : poly(flat, 'class="b3-free"');
     });
-    /* far side first, then nose to doors, so nearer boxes cover the ones behind them */
-    lp.items.filter(function (it) { return !it.out; }).sort(function (a, b) { return (b.y - a.y) ? (a.y - b.y) : (a.x - b.x); }).forEach(function (it) {
+    farFirst().forEach(function (it) {
       var g = byId[it.cargo], co = coCls(it.owner), prop = it.state === 'proposed', kc = prop ? 'b3p' : 'b3', off = opt.dim && opt.dim(g.cargo);
       var x0 = it.x + 1.5, x1 = it.x + it.l - 1.5, d0 = Wd - it.y - it.w + 1.5, d1 = Wd - it.y - 1.5, z = Math.min(it.h * it.levels, Hz);
       s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(it.cargo) + '" data-tip="' + esc(tipFor(g, role, false)) + '">' +
@@ -5585,7 +5878,7 @@ TS.CFG.standalone = true;
         s += '<polyline class="b3-seam" points="' + f1(a[0]) + ',' + f1(a[1]) + ' ' + f1(b[0]) + ',' + f1(b[1]) + ' ' + f1(c[0]) + ',' + f1(c[1]) + '"/>';
       }
       var code = TS.LOCS[it.to].code, m;
-      if (it.y === frontY[it.x]) { m = pt((x0 + x1) / 2, d0, z / 2); s += '<text class="tl b3t' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3.5) + '">' + code + '</text>'; }
+      if (faceOpen(it)) { m = pt((x0 + x1) / 2, d0, z / 2); s += '<text class="tl b3t' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3.5) + '">' + code + '</text>'; }
       else { m = pt((x0 + x1) / 2, (d0 + d1) / 2, z); s += '<text class="tl b3t top' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3) + '">' + code + '</text>'; }
       s += '</g>';
     });
@@ -5601,12 +5894,13 @@ TS.CFG.standalone = true;
     opt = opt || {};
     function ls(k, v, unit, cls) { return '<div class="ls ' + (cls || '') + '"><span>' + k + '</span><b class="num">' + v + '</b><small>' + unit + '</small></div>'; }
     var hasProp = lp.proposedPos > 0;
-    var html = '<div class="trailer-box">' + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
+    var html = '<div class="trailer-box">' + U.loadTools(lp, opt) + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
       (lp.byOwner.AGS.positions ? '<span><i class="l-ags"></i>AGS</span>' : '') + (lp.byOwner.SPX.positions ? '<span><i class="l-spx"></i>SpeedX</span>' : '') +
       (hasProp ? '<span><i class="l-prop"></i>要加的货</span>' : '') + (lp.reserve ? '<span><i class="l-res"></i>预留</span>' : '') +
       (lp.slots.length > lp.reserve ? '<span><i class="l-free"></i>空位</span>' : '') +
-      (opt.drag && !V.view3d ? '<span class="draghint">' + ic('swap') + '可拖动调整顺序</span>' : '') +
-      (opt.drag && lp.manual ? '<button type="button" class="linkbtn" data-act="order-auto" data-ctx="' + esc(opt.drag) + '">恢复智能排列</button>' : '') + (opt.toggle ? U.viewToggle() : '') + '</div>';
+      '</div>';
+    var tight = opt.drag && lp.hand ? E.closedUp(trip, lp) : null;
+    if (tight) html += '<div class="note ok">' + ic('spark') + '<div>把空隙靠紧，还能多放 ' + tight.gain + ' 板。</div>' + U.btn('靠紧', 'load-close', { ctx: opt.drag }, 'small') + '</div>';
     html += '<div class="loadstats">' +
       (lp.overflow ? ls('装不下', E.pos(lp.overflow), '板超出', 'bad') : ls((hasProp ? '加入后还能放' : '预计还能放') + '<em class="est">估算</em>' + (opt.noBasis ? '' : U.q(TS.RULES.text(E.veh(trip)))), lp.free, '板', lp.free ? 'good' : '')) +
       (hasProp ? ls('要加的货', E.pos(lp.proposedPos), '板位', 'hot') : ls('已装', E.pos(lp.usedConfirmed), '/ ' + lp.cap + ' 板位' + (lp.reserve ? ' · 预留 ' + lp.reserve : ''))) +
@@ -5617,8 +5911,28 @@ TS.CFG.standalone = true;
     if (own.length && !opt.noBlockNote) {
       html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(own[0].blocked.cargo.to)) + ' 卸货时，会被送 ' + TS.LOCS[own[0].by.cargo.to].code + ' 的货挡住。</div></div>';
     }
+    var late = lp.stuck.filter(function (b) { return !b.blocked.proposed && !b.by.proposed; });
+    if (late.length && !opt.noBlockNote) {
+      html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(late[0].blocked.cargo.from)) + ' 装车时，送 ' + TS.LOCS[late[0].blocked.cargo.to].code + ' 的货进不去：外面已经有先装的货。</div></div>';
+    }
     if (lp.stackDenied.length) html += '<div class="note">' + ic('info') + '<div>' + lp.stackDenied.length + ' 批货叠两层会超高，已按单层计算。</div></div>';
     return html + '</div>';
+  };
+  /* the bar above the drawing: what can be done by hand (see 66-load.js), and the two views */
+  U.loadTools = function (lp, opt) {
+    var ctx = opt.drag, h = V.hist[ctx] || { undo: [], redo: [] }, c = ' data-ctx="' + esc(ctx) + '"', html = '';
+    function tool(act, icon, label, off, cls) {
+      return '<button type="button" class="ltool ' + (cls || '') + '" data-act="' + act + '"' + c + (off ? ' disabled' : '') + ' title="' + label + '" aria-label="' + label + '">' + ic(icon) + '<span>' + label + '</span></button>';
+    }
+    function way(v, label) { var on = V.loadLine === (v === '1'); return '<button type="button" data-act="load-way" data-v="' + v + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + label + '</button>'; }
+    if (ctx && !V.view3d) {
+      html = '<span class="seg sm" role="group" aria-label="拖动单块还是整批">' + way('0', '单块') + way('1', '整批') + '</span>' +
+        tool('load-turn', 'turn', '转向') + tool('load-undo', 'undo', '撤销', !h.undo.length, 'ico') + tool('load-redo', 'redo', '重做', !h.redo.length, 'ico') +
+        (lp.hand || lp.manual ? tool('order-auto', 'spark', '智能排列') : '') +
+        (lp.blocks.length || lp.stuck.length ? '<span class="lhint warn">' + ic('alert') + '有货会被挡住</span>' : lp.hand || lp.manual ? '' : '<span class="lhint">按住一块板拖动</span>');
+    }
+    if (opt.toggle) html += '<span class="end">' + U.viewToggle() + '</span>';
+    return html ? '<div class="loadtools">' + html + '</div>' : '';
   };
   U.viewToggle = function () {
     return '<span class="seg" role="group" aria-label="车厢视图"><button type="button" data-act="view3d" data-v="0" class="' + (V.view3d ? '' : 'on') + '">' + ic('grid') + ' 平面</button>' +
@@ -6930,12 +7244,6 @@ TS.CFG.standalone = true;
     var r = S.seatOf(t), k = TS.ROLES[t.role].kind;
     U.handoff('已提醒 ' + r.label + '（' + r.person + '）：' + t.title, { role: t.role, branch: t.branch }, k === 'wh' || k === 'driver' ? TS.ROLES[t.role].home : '#/trip/' + t.trip);
   };
-  A['order-auto'] = function (el) {
-    var ctx = el.getAttribute('data-ctx');
-    if (ctx === 'form') P.formAutoOrder(); else S.autoOrder(ctx.split(':')[1]);
-    TS.app.render();
-    U.toast('已恢复智能排列。');
-  };
   A['trip-cancel-open'] = function (el) {
     var id = el.getAttribute('data-trip');
     U.modal({ title: '取消车次 ' + id, icon: 'x', body: '<input type="hidden" id="cx-trip" value="' + id + '">' +
@@ -7004,16 +7312,18 @@ TS.CFG.standalone = true;
     return { booking: null, ref: '', desc: '', pallets: 4, ptype: 'std', stackable: false, h: '', weight: '', from: f.stops[0].loc, to: drops.length ? drops[drops.length - 1].loc : '', client: '', bill: '', contact: '', sheet: false };
   }
   function newForm() {
+    delete V.hist.form;
     var role = S.role(), now = S.now(), late = now % 1440 > 19 * 60;
     return { id: null, owner: role.co, vehicle: '53', day: late ? 1 : 0, start: late ? '18:00' : hm(Math.ceil((now % 1440 + 120) / 60) * 60), carrier: '', driver: '', truckNo: '', linehaul: '', payNote: '',
-      stops: [{ loc: TS.whOf(role.co, role.branch), kind: 'pickup', note: '' }, { loc: '', kind: 'drop', note: '' }], cargo: [], manualOrder: false, tried: false };
+      stops: [{ loc: TS.whOf(role.co, role.branch), kind: 'pickup', note: '' }, { loc: '', kind: 'drop', note: '' }], cargo: [], manualOrder: false, layout: null, tried: false };
   }
   function formOfTrip(t) {
+    delete V.hist.form;
     return { id: t.id, owner: t.owner, vehicle: t.vehicle, day: E.tripDay(t), start: hm(t.stops[0].arrive), carrier: t.carrier, driver: t.driver, truckNo: t.truckNo,
-      linehaul: t.cost.linehaul || '', payNote: t.cost.note || '', manualOrder: !!t.manualOrder, tried: false,
+      linehaul: t.cost.linehaul || '', payNote: t.cost.note || '', manualOrder: !!t.manualOrder, layout: t.layout || null, tried: false,
       stops: t.stops.map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note || '' }; }),
       cargo: t.cargo.map(function (c) {
-        return { booking: c.booking, ref: c.ref, desc: c.desc, pallets: c.pallets, ptype: c.ptype || 'std', stackable: !!c.stackable, h: c.h || '', weight: c.weight != null ? c.weight : '', from: c.from, to: c.to,
+        return { lid: c.id, booking: c.booking, ref: c.ref, desc: c.desc, pallets: c.pallets, ptype: c.ptype || 'std', stackable: !!c.stackable, h: c.h || '', weight: c.weight != null ? c.weight : '', from: c.from, to: c.to,
                  client: c.client || '', bill: c.bill != null ? c.bill : '', contact: c.contact || '', sheet: !!c.sheet };
       }) };
   }
@@ -7045,7 +7355,7 @@ TS.CFG.standalone = true;
   /* tomorrow's run of the same lane: the route, the truck and the carrier are kept, the freight is not */
   A['trip-copy'] = function (el) {
     var t = S.trip(el.getAttribute('data-trip')), f = formOfTrip(t);
-    f.id = null; f.cargo = []; f.driver = ''; f.truckNo = ''; f.manualOrder = false;
+    f.id = null; f.cargo = []; f.driver = ''; f.truckNo = ''; f.manualOrder = false; f.layout = null;
     f.day = Math.max(E.tripDay(t) + 1, S.now() % 1440 > 19 * 60 ? 1 : 0);
     f.stops = t.stops.filter(function (s) { return !s.added; }).map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note || '' }; });
     V.form = f;
@@ -7053,15 +7363,17 @@ TS.CFG.standalone = true;
     U.toast('已按 ' + t.id + ' 的路线和车型新建，只差货物。');
   };
 
+  /* a name for a line of the form that stays with it while lines are added, removed and moved: the drawing knows its pallets by it */
+  function lid(f, c) { return c.lid || (c.lid = 'n' + (f.seq = (f.seq || 0) + 1)); }
   /* the trip the form describes, as far as it can be drawn */
   function formTrip(f) {
     var startAt = Number(f.day) * 1440 + (U.toMin(f.start || '18:00', 0) || 0);
     var stops = f.stops.filter(function (s) { return s.loc; }).map(function (s) { return { loc: s.loc, kind: s.kind, dwell: dwellOf(s.kind), note: s.note || '' }; });
     var picks = {}, drops = {};
     stops.forEach(function (s) { (s.kind === 'pickup' ? picks : s.kind === 'drop' ? drops : {})[s.loc] = 1; });
-    return { id: f.id || '新车次', owner: f.owner, branch: TS.hubOf(f.stops[0].loc), status: 'draft', vehicle: f.vehicle, carrier: f.carrier, stops: E.schedule(stops, startAt), manualOrder: !!f.manualOrder,
+    return { id: f.id || '新车次', owner: f.owner, branch: TS.hubOf(f.stops[0].loc), status: 'draft', vehicle: f.vehicle, carrier: f.carrier, stops: E.schedule(stops, startAt), manualOrder: !!f.manualOrder, layout: f.layout || null,
       cargo: f.cargo.map(function (c, i) {
-        return { id: 'c' + (i + 1), owner: f.owner, ref: c.ref || '第 ' + (i + 1) + ' 行', desc: c.desc, pallets: Number(c.pallets) || 0, ptype: c.ptype, stackable: !!c.stackable, h: num(c.h),
+        return { id: lid(f, c), owner: f.owner, ref: c.ref || '第 ' + (i + 1) + ' 行', desc: c.desc, pallets: Number(c.pallets) || 0, ptype: c.ptype, stackable: !!c.stackable, h: num(c.h),
                  weight: num(c.weight) != null ? num(c.weight) : (Number(c.pallets) || 0) * R.defaultLbs, from: c.from, to: c.to, bad: !picks[c.from] || !drops[c.to] };
       }).filter(function (c) { return c.pallets > 0 && !c.bad; }),
       share: { open: false, positions: 0, reserve: 0 }, cost: { linehaul: num(f.linehaul) || 0 }, delayMin: 0, exceptions: [], exec: { i: 0, phase: 'enroute' } };
@@ -7246,28 +7558,40 @@ TS.CFG.standalone = true;
     var stops = f.stops.filter(function (s) { return s.loc; }).map(function (s) { return { loc: s.loc, kind: s.kind, note: s.note }; });
     var ok = {};
     stops.forEach(function (s) { ok[s.kind + s.loc] = 1; });
-    var d = { owner: f.owner, vehicle: f.vehicle, carrier: f.carrier.trim(), driver: f.driver.trim(), truckNo: f.truckNo.trim(), linehaul: num(f.linehaul) || 0, payNote: f.payNote, manualOrder: f.manualOrder,
+    var lids = [], d = { owner: f.owner, vehicle: f.vehicle, carrier: f.carrier.trim(), driver: f.driver.trim(), truckNo: f.truckNo.trim(), linehaul: num(f.linehaul) || 0, payNote: f.payNote, manualOrder: f.manualOrder,
       startAt: Number(f.day) * 1440 + (U.toMin(f.start || '18:00', 0) || 0), stops: stops,
       cargo: f.cargo.filter(function (c) { return Number(c.pallets) >= 1 && ok['pickup' + c.from] && ok['drop' + c.to]; }).map(function (c) {
+        lids.push(lid(f, c));
         return { booking: c.booking, ref: c.ref.trim(), desc: c.desc.trim(), pallets: Number(c.pallets), ptype: c.ptype, stackable: c.stackable, h: num(c.h), weight: num(c.weight), from: c.from, to: c.to,
                  client: c.client.trim(), bill: num(c.bill), contact: c.contact, sheet: c.sheet };
       }) };
+    d.layout = placesFor(f.layout, lids);
     var trip = f.id ? S.updateTrip(f.id, d, mode === 'draft' ? 'draft' : 'ready') : S.createTrip(d, mode === 'draft' ? 'draft' : 'ready');
     V.form = null;
     TS.app.go('#/trip/' + trip.id);
     if (mode === 'publish') A['publish-open'](null, null, trip.id);
     else U.toast(mode === 'draft' ? trip.id + ' 已保存为草稿。' : trip.id + ' 已保存，还能放 ' + E.loadPlan(trip).free + ' 板。');
   };
-  /* dragging a line on the form's floor plan: called by the app with the line and the gap it was dropped in */
-  P.formReorder = function (cargoId, toIndex) {
-    var f = V.form, t = formTrip(f), r = E.reorder(t, cargoId, toIndex);
-    if (!r.ok || r.same) return r;
-    var drawn = r.order.map(function (id) { return f.cargo[Number(id.slice(1)) - 1]; }).filter(Boolean);       // "c3" is the form's third line
-    f.cargo = drawn.concat(f.cargo.filter(function (x) { return drawn.indexOf(x) < 0; }));
-    f.manualOrder = true;
-    return r;
+  /* the saved trip numbers its lines c1, c2, ...: the places of the pallets go with them */
+  function placesFor(layout, lids) {
+    if (!layout) return null;
+    var out = {}, n = 0;
+    Object.keys(layout).forEach(function (k) {
+      var p = k.split('#'), i = lids.indexOf(p[0]);
+      if (i >= 0) { out['c' + (i + 1) + '#' + p[1]] = layout[k]; n++; }
+    });
+    return n ? out : null;
+  }
+  /* the load editor (66-load.js) works on the form's floor plan through these two */
+  P.formTrip = function () { return V.form ? formTrip(V.form) : null; };
+  P.formArrange = function (plan) {
+    var f = V.form, rank = {};
+    if (!f) return;
+    plan.order.forEach(function (id, i) { rank[id] = i; });
+    f.cargo = f.cargo.map(function (c, i) { var k = rank[lid(f, c)]; return { c: c, k: k != null ? k : 999 + i }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.c; });
+    f.manualOrder = !!plan.manualOrder;
+    f.layout = plan.layout || null;
   };
-  P.formAutoOrder = function () { if (V.form) V.form.manualOrder = false; };
 
   /* ============================================================ publish space */
   A['publish-open'] = function (el, ev, id) {
@@ -8369,6 +8693,243 @@ TS.CFG.standalone = true;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
+/* The load editor: picking up a pallet on the floor plan, putting it somewhere else, turning it, and going back again.
+   It works on a saved trip ("trip:T-1042") and on the trip form ("form"). Where a pallet can stand and what still fits
+   beside it comes from the engine (E.landing, E.loadPlan); this file only follows the pointer and keeps undo and redo.
+
+   Two ways to work, switched in the bar above the drawing: one pallet at a time, or a whole line of freight, which
+   changes the loading order and packs the rows again. */
+(function (root) {
+  'use strict';
+  var TS = root.TS = root.TS || {};
+  var E = TS.E, S = TS.S, U = TS.U, V = TS.V, P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
+  var KEEP = 60;                                                       // steps of undo
+
+  function tripOf(ctx) { return ctx === 'form' ? P.formTrip() : S.trip(String(ctx).split(':')[1]); }
+  function histOf(ctx) { return V.hist[ctx] || (V.hist[ctx] = { undo: [], redo: [] }); }
+  function warn(text) { U.toast(text, { tone: 'warn' }); }
+  function write(ctx, plan) {
+    if (ctx === 'form') { P.formArrange(plan); return true; }
+    var r = S.arrange(ctx.split(':')[1], plan);
+    if (!r.ok) warn(r.why);
+    return r.ok;
+  }
+  /* keep a new arrangement. What it leads to (room left, freight in the way) is on the page, so nothing pops up */
+  function change(ctx, plan) {
+    var trip = tripOf(ctx), was = E.arrangement(trip), before = E.loadPlan(trip), h = histOf(ctx);
+    if (E.picture(before) === E.picture(E.loadPlan(E.arranged(trip, plan)))) { TS.app.render(); return false; }
+    if (!write(ctx, plan)) { TS.app.render(); return false; }
+    h.undo.push(was);
+    if (h.undo.length > KEEP) h.undo.shift();
+    h.redo = [];
+    TS.app.render();
+    return true;
+  }
+  function step(ctx, from, to) {
+    var h = histOf(ctx), plan = h[from].pop();
+    if (!plan) return;
+    var was = E.arrangement(tripOf(ctx));
+    if (write(ctx, plan)) h[to].push(was); else h[from].push(plan);
+    TS.app.render();
+  }
+  function ctxOf(el) { return el.getAttribute('data-ctx'); }
+
+  A['load-way'] = function (el) { V.loadLine = el.getAttribute('data-v') === '1'; TS.app.render(); };
+  A['load-undo'] = function (el) { step(ctxOf(el), 'undo', 'redo'); };
+  A['load-redo'] = function (el) { step(ctxOf(el), 'redo', 'undo'); };
+  A['load-close'] = function (el) { var c = E.closedUp(tripOf(ctxOf(el))); if (c) change(ctxOf(el), c.arrangement); };
+  A['order-auto'] = function (el) {
+    var ctx = ctxOf(el), plan = E.arrangement(tripOf(ctx));
+    plan.layout = null; plan.manualOrder = false;
+    plan.order.sort(function (a, b) { return a.charCodeAt(0) - b.charCodeAt(0) || Number(a.slice(1)) - Number(b.slice(1)); });      // as the lines were entered
+    V.sel = null;
+    if (!change(ctx, plan)) write(ctx, plan);
+    TS.app.render();
+  };
+  function turn(ctx) {
+    var sel = V.sel, trip = tripOf(ctx);
+    if (!sel || sel.ctx !== ctx || !trip || !trip.cargo.some(function (c) { return c.id === sel.cargo; })) { warn('先点一块板，再转向。'); return; }
+    var plan = V.loadLine ? E.turnedLine(trip, sel.cargo) : E.turned(trip, sel.key);
+    if (!plan) { warn(V.loadLine ? '转过来就装不下了。' : '这里转不开，先腾出一点位置。'); return; }
+    change(ctx, plan);
+  }
+  A['load-turn'] = function (el) { turn(ctxOf(el)); };
+
+  /* ------------------------------------------------------------ the pointer */
+  var NS = 'http://www.w3.org/2000/svg', d = null;                     // d: the drag going on, null when there is none
+  function closest(t, sel) { return t && t.closest ? t.closest(sel) : null; }
+  function attr(el, k) { return Number(el.getAttribute(k)); }
+  function make(name, a, into) {
+    var el = document.createElementNS(NS, name);
+    Object.keys(a).forEach(function (k) { el.setAttribute(k, a[k]); });
+    if (into) into.appendChild(el);
+    return el;
+  }
+  function drop(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+  /* the pointer on the trailer floor, in inches from the nose and from the far wall */
+  function floorAt(p) {
+    var r = d.svg.getBoundingClientRect(), z = attr(d.svg, 'data-vw') / Math.max(1, r.width), k = attr(d.svg, 'data-k');
+    return { x: ((p.x - r.left) * z - attr(d.svg, 'data-x0')) / k, y: ((p.y - r.top) * z - attr(d.svg, 'data-yp')) / k };
+  }
+  function sx(x) { return attr(d.svg, 'data-x0') + x * attr(d.svg, 'data-k'); }
+  function sy(y) { return attr(d.svg, 'data-yp') + y * attr(d.svg, 'data-k'); }
+  function put(rect, x, y, l, w) {
+    var k = attr(d.svg, 'data-k');
+    rect.setAttribute('x', sx(x) + 1); rect.setAttribute('y', sy(y) + 1);
+    rect.setAttribute('width', l * k - 2); rect.setAttribute('height', w * k - 2);
+  }
+  function begin() {
+    d.on = true;
+    document.body.classList.add('is-dragging');
+    d.tag = document.createElement('div');
+    d.tag.className = 'dragtag';
+    document.body.appendChild(d.tag);
+    if (d.line) {
+      d.cg.classList.add('dragging');
+      d.tag.textContent = d.cg.getAttribute('data-label') || '';
+      d.mark = make('line', { 'class': 'dropmark', y1: attr(d.svg, 'data-y0') + 3, y2: attr(d.svg, 'data-y0') + attr(d.svg, 'data-bh') - 3 }, d.svg);
+      return;
+    }
+    d.trip = tripOf(d.ctx); d.lp = E.loadPlan(d.trip);
+    d.me = d.lp.items.filter(function (it) { return it.key === d.key; })[0];
+    if (!d.me) { P.drag.up(null); return; }
+    V.sel = { ctx: d.ctx, key: d.key, cargo: d.id };
+    d.r = d.me.r; d.l = d.me.l; d.w = d.me.w;
+    /* it is held where it was taken; a pallet standing outside the doors is drawn off its place, so take that one by its middle */
+    var at = floorAt(d.from);
+    d.gx = d.me.out ? d.l / 2 : at.x - d.me.x; d.gy = d.me.out ? d.w / 2 : at.y - d.me.y;
+    d.pl.classList.add('pl-up');
+    var cells = d.svg.querySelector('.cells') || d.svg;
+    d.land = make('rect', { 'class': 'pl-land', rx: 4 }, cells);
+    d.ghost = make('g', { 'class': 'pl-hand ' + (d.me.owner === 'AGS' ? 'ags' : 'spx') }, cells);
+    d.gr = make('rect', { rx: 4 }, d.ghost);
+    d.gt = make('text', { 'class': 'tl' }, d.ghost);
+    d.gt.textContent = TS.LOCS[d.me.to].code;
+  }
+  function follow() {
+    d.raf = 0;
+    if (!d || !d.on) return;
+    d.tag.style.left = Math.min(d.at.x + 14, document.documentElement.clientWidth - d.tag.offsetWidth - 6) + 'px';
+    d.tag.style.top = (d.at.y + (d.touch ? -46 : 16)) + 'px';
+    var f = floorAt(d.at);
+    if (d.line) {
+      var g = gapAt(f.x), x = sx(g.at);
+      d.idx = g.idx;
+      d.mark.setAttribute('x1', x); d.mark.setAttribute('x2', x);
+      return;
+    }
+    var px = f.x - d.gx, py = f.y - d.gy, off = f.x < -30 || f.x > d.lp.len + 30 || f.y < -45 || f.y > d.lp.wid + 45;
+    put(d.gr, px, py, d.l, d.w);
+    d.gt.setAttribute('x', sx(px + d.l / 2)); d.gt.setAttribute('y', sy(py + d.w / 2) + 4);
+    var to = off ? null : E.landing(d.lp, d.key, px, py, d.r), sig = to ? [to.x, to.y, to.r, to.swap].join() : 'none';
+    if (sig === d.sig) return;
+    d.sig = sig; d.to = to;
+    d.land.setAttribute('visibility', to ? 'visible' : 'hidden');
+    d.land.setAttribute('class', 'pl-land' + (to && to.swap ? ' swap' : ''));
+    if (!to) { d.tag.textContent = '放不下，松手回到原处'; return; }
+    put(d.land, to.x, to.y, to.l, to.w);
+    d.plan = E.moved(d.trip, d.lp, d.key, to);
+    var np = E.loadPlan(E.arranged(d.trip, d.plan));
+    d.tag.textContent = (to.swap ? '和这块交换' : '放这里') + ' · ' + (np.overflow ? '装不下' : '还能放 ' + np.free + ' 板');
+  }
+  /* between which lines the pointer is, for moving a whole line */
+  function gapAt(x) {
+    var rest = [], gs = d.svg.querySelectorAll('.cg[data-drag]');
+    for (var i = 0; i < gs.length; i++) if (gs[i] !== d.cg) rest.push({ a: attr(gs[i], 'data-gx0'), b: attr(gs[i], 'data-gx1'), gi: attr(gs[i], 'data-gi') });
+    rest.sort(function (p, q) { return p.gi - q.gi; });
+    var idx = 0;
+    rest.forEach(function (g) { if (x > (g.a + g.b) / 2) idx++; });
+    return { idx: idx, at: !rest.length ? 0 : idx === 0 ? rest[0].a : rest[idx - 1].b };
+  }
+
+  function picked(o) { return !!V.sel && V.sel.ctx === o.ctx && (V.loadLine ? V.sel.cargo === o.id : V.sel.key === o.key); }
+
+  P.drag = {
+    held: function () { return !!d; },
+    on: function () { return !!(d && d.on); },
+    down: function (ev) {
+      if (ev.button || d) return;
+      var pl = closest(ev.target, '.pl[data-p]'), svg = closest(ev.target, 'svg[data-ctx]');
+      if (!svg) return;
+      if (!pl) { if (V.sel) { V.sel = null; mark(svg); } return; }
+      var cg = closest(pl, '.cg');
+      d = { pl: pl, cg: cg, svg: svg, ctx: svg.getAttribute('data-ctx'), key: pl.getAttribute('data-p'), id: cg.getAttribute('data-cargo'), line: V.loadLine, pid: ev.pointerId,
+            touch: ev.pointerType === 'touch', from: { x: ev.clientX, y: ev.clientY }, at: { x: ev.clientX, y: ev.clientY }, on: false, idx: null, to: null, sig: '', raf: 0 };
+    },
+    move: function (ev) {
+      if (!d || ev.pointerId !== d.pid) return;
+      if (!d.on) {
+        var dx = Math.abs(ev.clientX - d.from.x), dy = Math.abs(ev.clientY - d.from.y);
+        if (dx + dy < 6) return;
+        /* a finger going up or down over the drawing scrolls the page, unless the pallet under it was picked first */
+        if (d.touch && dy > dx && !picked(d)) { d = null; return; }
+        begin();
+        if (!d) return;
+      }
+      ev.preventDefault();
+      d.at = { x: ev.clientX, y: ev.clientY };
+      if (!d.raf) d.raf = root.requestAnimationFrame(follow);
+    },
+    /* ev: where it was let go, null to call the drag off */
+    up: function (ev, any) {
+      if (!d || (any && any.pointerId !== d.pid)) return;
+      if (ev && d.on) { d.at = { x: ev.clientX, y: ev.clientY }; follow(); }
+      var o = d;
+      d = null;
+      if (o.raf) root.cancelAnimationFrame(o.raf);
+      document.body.classList.remove('is-dragging');
+      [o.mark, o.tag, o.land, o.ghost].forEach(drop);
+      o.pl.classList.remove('pl-up'); o.cg.classList.remove('dragging');
+      if (!ev) return;
+      if (!o.on) {                                                        // a tap: pick this pallet, or let it go again
+        V.sel = picked(o) ? null : { ctx: o.ctx, key: o.key, cargo: o.id };
+        mark(o.svg);
+        return;
+      }
+      try {
+        if (!o.line) { if (o.to) change(o.ctx, o.plan); else TS.app.render(); return; }
+        if (o.idx == null) return;
+        var trip = tripOf(o.ctx), r = E.reorder(trip, o.id, o.idx);
+        if (!r.ok) { warn(r.why); return; }
+        if (!r.same) change(o.ctx, E.reordered(trip, r.order));
+      } catch (e) {
+        if (root.console) console.error(e);
+        warn('这一步没有完成，请再试一次。');
+      }
+    },
+    /* R turns, Ctrl+Z goes back, Ctrl+Y forward again; true when the key meant something here */
+    key: function (ev) {
+      var svg = document.querySelector('#app svg[data-ctx]'), k = String(ev.key || '').toLowerCase(), ctrl = ev.ctrlKey || ev.metaKey;
+      if (!svg || ev.altKey) return false;
+      var ctx = svg.getAttribute('data-ctx');
+      if (ctrl && (k === 'z' || k === 'y')) {
+        if (d) return true;
+        if (k === 'y' || ev.shiftKey) step(ctx, 'redo', 'undo'); else step(ctx, 'undo', 'redo');
+        return true;
+      }
+      if (ctrl || k !== 'r') return false;
+      if (d && d.on && !d.line) {                                         // in the hand: turned about the point it is held by
+        var gx = d.gx, l = d.l;
+        d.gx = d.gy; d.gy = gx; d.l = d.w; d.w = l; d.r = !d.r; d.sig = '';
+        follow();
+        return true;
+      }
+      if (d || !V.sel || V.sel.ctx !== ctx) return false;
+      turn(ctx);
+      return true;
+    }
+  };
+  /* show which pallet is picked without painting the whole page again */
+  function mark(svg) {
+    var all = svg.querySelectorAll('.pl[data-p]'), sel = V.sel, ctx = svg.getAttribute('data-ctx');
+    for (var i = 0; i < all.length; i++) {
+      var on = !!sel && sel.ctx === ctx && (V.loadLine ? closest(all[i], '.cg').getAttribute('data-cargo') === sel.cargo : all[i].getAttribute('data-p') === sel.key);
+      all[i].classList.toggle('sel', on);
+    }
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
 /* The shell and the wiring: signing in as a role, the header, the navigation, the router, and the one place where
    clicks and typing become actions. Pages are plain functions that return HTML (TS.P); actions are plain
    functions keyed by name (TS.A), reached through attributes:
@@ -8578,6 +9139,7 @@ TS.CFG.standalone = true;
       ['反过来：AGS 搭 SpeedX 的车', go('AGS 配车', 'ags_ops', 'ORD', '#/plan', 'primary') + go('SpeedX 审批', 'spx_ops', 'ORD', '#/plan?f=req')],
       ['费用：两家各看各的', go('AGS 财务', 'ags_fin', '', '#/billing', 'primary') + go('SpeedX 运营', 'spx_ops', 'ORD', '#/billing')]
     ], 'big') + '<h4 class="sect">还可以看</h4>' + list([
+      ['装载图：拖动、转向、撤销', go('T-1042', 'ags_ops', 'ORD', '#/trip/T-1042')],
       ['成本分摊到每票货', go('T-1035', 'ags_fin', '', '#/alloc/T-1035')],
       ['Push to ' + erp, go('T-1035', 'ags_fin', '', '#/cw/T-1035')],
       ['一票货分两段走', go('订单 618-20977397', 'ags_ops', 'ORD', '#/bookings')],
@@ -8594,7 +9156,7 @@ TS.CFG.standalone = true;
   };
   A['reset-do'] = function () {
     S.reset();
-    resetView(); V.view3d = false;
+    resetView(); V.view3d = false; V.loadLine = false; V.hist = {};
     U.closeLayer(); clearToasts();
     app.go('#/login');
     U.toast('演示已重置。');
@@ -8605,7 +9167,7 @@ TS.CFG.standalone = true;
     V.board = { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '' };
     V.ai = { text: '', busy: false, res: null, pick: {}, bk: null };
     V.bk = { tab: 'todo', q: '' };
-    V.apply = null; V.form = null; V.cw = null;
+    V.apply = null; V.form = null; V.cw = null; V.sel = null;
     V.cm = { open: {}, reply: null };
     V.msg = { trip: null, to: {}, tab: 'all' };
     V.internal = false;
@@ -8758,7 +9320,7 @@ TS.CFG.standalone = true;
   if (typeof document === 'undefined') return;                        // the checks load this file without a page
 
   /* ================================================================== events */
-  var pointerDown = false, pending = [], composing = false, drag = null, hl = { id: null, scope: null };
+  var pointerDown = false, pending = [], composing = false, hl = { id: null, scope: null };
   function closest(t, sel) { return t && t.closest ? t.closest(sel) : null; }
   function flush() { var p = pending; pending = []; p.forEach(function (f) { f(); }); }
 
@@ -8792,10 +9354,11 @@ TS.CFG.standalone = true;
   function onKey(ev) {
     var t = ev.target;
     if (ev.key === 'Escape') {
-      if (drag) endDrag(null);
+      if (P.drag.on()) P.drag.up(null);
       else if (U.layer() && U.layer().innerHTML) U.closeLayer();
       return;
     }
+    if (!(t && (textLike(t) || t.tagName === 'SELECT')) && !(U.layer() && U.layer().innerHTML) && P.drag.key(ev)) { ev.preventDefault(); return; }
     if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229 || !t || !t.getAttribute) return;
     if (t.id === 'ai-text') { if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); run('ai-run', t, ev); } return; }
     var act = t.getAttribute('data-enter');
@@ -8816,8 +9379,9 @@ TS.CFG.standalone = true;
     tip.style.top = Math.round(Math.max(8, y)) + 'px';
   }
   function onOver(ev) {
+    if (P.drag.on()) { hideTip(); return; }
     var t = ev.target, el = closest(t, '[data-tip]');
-    if (el !== tipFor) { if (el && !drag) showTip(el); else hideTip(); }
+    if (el !== tipFor) { if (el) showTip(el); else hideTip(); }
     /* a line of the manifest and its pallets on the floor plan light up together */
     var c = closest(t, '[data-row-cargo], .cg[data-cargo]'), id = c ? (c.getAttribute('data-row-cargo') || c.getAttribute('data-cargo')) : null, scope = c ? closest(c, '.panel, .modal') : null;
     if (id === hl.id && scope === hl.scope) return;
@@ -8834,81 +9398,12 @@ TS.CFG.standalone = true;
     }
   }
 
-  /* --------------------------------------- dragging freight on the floor plan */
-  function svgX(ev) {                                           // where the pointer is along the trailer, in inches from the nose
-    var r = drag.svg.getBoundingClientRect(), vw = Number(drag.svg.getAttribute('data-vw')) || r.width;
-    return ((ev.clientX - r.left) * vw / Math.max(1, r.width) - Number(drag.svg.getAttribute('data-x0'))) / Number(drag.svg.getAttribute('data-k'));
-  }
-  function gapAt(x) {
-    var rest = [], gs = drag.svg.querySelectorAll('.cg[data-drag]');
-    for (var i = 0; i < gs.length; i++) if (gs[i] !== drag.g) rest.push({ a: Number(gs[i].getAttribute('data-gx0')), b: Number(gs[i].getAttribute('data-gx1')), gi: Number(gs[i].getAttribute('data-gi')) });
-    rest.sort(function (p, q) { return p.gi - q.gi; });
-    var idx = 0;
-    rest.forEach(function (g) { if (x > (g.a + g.b) / 2) idx++; });
-    var at = !rest.length ? 0 : idx === 0 ? rest[0].a : rest[idx - 1].b;
-    return { idx: idx, at: at };
-  }
-  function startDrag() {
-    drag.on = true;
-    drag.g.classList.add('dragging');
-    document.body.classList.add('is-dragging');
-    hideTip();
-    var ns = 'http://www.w3.org/2000/svg', y0 = Number(drag.svg.getAttribute('data-y0')), bh = Number(drag.svg.getAttribute('data-bh'));
-    drag.mark = document.createElementNS(ns, 'line');
-    drag.mark.setAttribute('class', 'dropmark');
-    drag.mark.setAttribute('y1', y0 + 3); drag.mark.setAttribute('y2', y0 + bh - 3);
-    drag.svg.appendChild(drag.mark);
-    drag.tag = document.createElement('div');
-    drag.tag.className = 'dragtag';
-    drag.tag.textContent = drag.g.getAttribute('data-label') || '';
-    document.body.appendChild(drag.tag);
-  }
-  function moveDrag(ev) {
-    var g = gapAt(svgX(ev)), x = Number(drag.svg.getAttribute('data-x0')) + g.at * Number(drag.svg.getAttribute('data-k'));
-    drag.idx = g.idx;
-    drag.mark.setAttribute('x1', x); drag.mark.setAttribute('x2', x);
-    drag.tag.style.left = (ev.clientX + 14) + 'px';
-    drag.tag.style.top = (ev.clientY + 14) + 'px';
-  }
-  /* ev: where it was let go; null to call the drag off */
-  function endDrag(ev) {
-    var d = drag;
-    drag = null;
-    if (!d) return;
-    if (d.on) {
-      d.g.classList.remove('dragging');
-      document.body.classList.remove('is-dragging');
-      if (d.mark && d.mark.parentNode) d.mark.parentNode.removeChild(d.mark);
-      if (d.tag && d.tag.parentNode) d.tag.parentNode.removeChild(d.tag);
-    }
-    if (!ev || !d.on || d.idx == null) return;
-    var r;
-    try { r = d.ctx === 'form' ? P.formReorder(d.id, d.idx) : S.reorder(d.ctx.split(':')[1], d.id, d.idx); }
-    catch (e) { if (root.console) console.error(e); return; }
-    if (!r || !r.ok) { U.toast((r && r.why) || '这批货不能放到那里。', { tone: 'warn' }); return; }
-    if (r.same) return;
-    app.render();
-    U.toast(r.blocks ? '顺序已调整，但有货会被挡住，见图下面的提示。' : '顺序已调整，剩余空间已重算。', r.blocks ? { tone: 'warn' } : {});
-  }
-  function onDown(ev) {
-    pointerDown = true;
-    if (ev.button) return;
-    var g = closest(ev.target, '.cg[data-drag]'), svg = g ? closest(g, 'svg[data-ctx]') : null;
-    if (!svg) return;
-    drag = { g: g, svg: svg, id: g.getAttribute('data-cargo'), ctx: svg.getAttribute('data-ctx'), x: ev.clientX, y: ev.clientY, on: false, idx: null };
-  }
-  function onMove(ev) {
-    if (!drag) return;
-    if (!drag.on) {
-      if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) < 6) return;
-      startDrag();
-    }
-    ev.preventDefault();
-    moveDrag(ev);
-  }
+  /* dragging pallets on the floor plan lives in 66-load.js; it is told about the pointer here */
+  function onDown(ev) { pointerDown = true; P.drag.down(ev); if (P.drag.held()) hideTip(); }
+  function onMove(ev) { P.drag.move(ev); }
   function onUp(ev) {
     pointerDown = false;
-    if (drag) endDrag(ev.type === 'pointerup' ? ev : null);
+    P.drag.up(ev.type === 'pointerup' ? ev : null, ev);
     setTimeout(flush, 0);
   }
 
@@ -8949,7 +9444,8 @@ TS.CFG.standalone = true;
     document.addEventListener('pointermove', onMove, { passive: false });
     document.addEventListener('pointerup', onUp, true);
     document.addEventListener('pointercancel', onUp, true);
-    window.addEventListener('blur', function () { pointerDown = false; if (drag) endDrag(null); });
+    document.addEventListener('touchmove', function (ev) { if (P.drag.on() && ev.cancelable) ev.preventDefault(); }, { passive: false });      // a finger that moves a pallet does not scroll the page
+    window.addEventListener('blur', function () { pointerDown = false; P.drag.up(null); });
     window.addEventListener('hashchange', function () {
       var h = location.hash || '';
       if (decode(h) === decode(cur) || h.length < 2) return;                       // our own change, already on screen

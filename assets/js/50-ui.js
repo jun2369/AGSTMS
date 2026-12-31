@@ -16,6 +16,7 @@
     cm: { open: {}, reply: null },              // comment threads: which are open, which comment is being replied to
     internal: false,                            // the composer's "内部备注" switch
     view3d: false, soft: null, seen: {},
+    loadLine: false, sel: null, hist: {},       // the load editor: move whole lines or single pallets; the pallet picked; undo and redo per drawing
     q: {}, login: null                          // the ?key=value part of the route; what is picked on the sign-in page
   };
 
@@ -162,7 +163,7 @@
   function tipFor(g, role, drag) {
     var c = g.cargo, co = TS.CO[c.owner].name, pt = E.ptype(c), dest = E.locLabel(c.to);
     var size = c.pallets + ' 板 · ' + pt.name + ' ' + pt.size + ' in → ' + dest + '\n占 ' + E.pos(g.need) + ' 个板位' + (g.stacks < c.pallets ? '（叠成 ' + g.stacks + ' 垛）' : '');
-    var tail = drag ? '\n按住拖动，可以调整装载顺序' : '';
+    var tail = drag ? '\n按住拖动；点一下选中，再按「转向」' : '';
     if (g.proposed) return '拟加入 · ' + co + '\n' + size;
     if (!U.canDetail(role, c)) return co + ' 的货\n' + size + tail;
     return co + ' · ' + c.ref + (c.desc ? ' · ' + c.desc : '') + '\n' + size + '\n' + E.num(c.weight) + ' lbs' + tail;
@@ -200,7 +201,7 @@
     function Y(y) { return top + pad + y * k; }
     var s = '<svg class="trailer-svg" style="max-width:' + Math.round(W * 1.3) + 'px" viewBox="0 0 ' + f1(W) + ' ' + f1(H) + '" role="img" aria-label="车厢平面图：已占 ' +
       E.pos(lp.used) + ' 个板位，共 ' + lp.cap + ' 个，还能放 ' + lp.free + ' 板"' +
-      (opt.drag ? ' data-ctx="' + esc(opt.drag) + '" data-x0="' + (cab + pad) + '" data-k="' + k + '" data-vw="' + f1(W) + '" data-y0="' + top + '" data-bh="' + f1(bh) + '" data-vh="' + f1(H) + '"' : '') + '>' +
+      (opt.drag ? ' data-ctx="' + esc(opt.drag) + '" data-x0="' + (cab + pad) + '" data-k="' + k + '" data-vw="' + f1(W) + '" data-y0="' + top + '" data-bh="' + f1(bh) + '" data-vh="' + f1(H) + '" data-yp="' + (top + pad) + '"' : '') + '>' +
       '<text class="t-cap" x="33" y="15" text-anchor="middle">车头</text><text class="t-cap" x="' + f1(cab + bw) + '" y="15" text-anchor="end">车尾 · 车门</text>' +
       '<rect x="8" y="' + (top + 9) + '" width="50" height="' + f1(bh - 18) + '" rx="11" class="c-cab"/>' +
       '<rect x="14" y="' + (top + 20) + '" width="13" height="' + f1(bh - 40) + '" rx="4" class="c-glass"/>' +
@@ -219,18 +220,20 @@
         '" height="' + f1(e.w * k - 3) + '" rx="4" ' + fillOf(e) + (e.state === 'free' ? ' stroke-dasharray="3 3"' : '') + '/>' +
         (e.state === 'reserved' ? '<text class="tl res" x="' + f1(X(e.x) + e.l * k / 2) + '" y="' + f1(Y(e.y) + e.w * k / 2 + 4) + '">' + (TS.I18N && TS.I18N.lang === 'en' ? 'Rsv' : '预留') + '</text>' : '') + '</g>';
     });
-    var gi = 0;
+    var sel = opt.drag && V.sel && V.sel.ctx === opt.drag ? V.sel : null, place = {};
+    E.lineOrder(lp).forEach(function (g, i) { place[g.cargo.id] = i; });
     lp.groups.forEach(function (g) {
       var off = opt.dim && opt.dim(g.cargo), drag = !!opt.drag && !g.proposed;
       s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(g.cargo.id) + '" data-tip="' + esc(tipFor(g, role, drag)) + '"' +
-        (drag ? ' data-drag="1" data-gi="' + gi + '" data-gx0="' + f1(g.x0) + '" data-gx1="' + f1(g.x1) + '" data-label="' + esc(TS.CO[g.cargo.owner].name + ' · ' + g.cargo.pallets + ' 板 → ' + TS.LOCS[g.cargo.to].code) + '"' : '') + '>';
-      if (!g.proposed) gi++;
+        (drag ? ' data-drag="1" data-gi="' + place[g.cargo.id] + '" data-gx0="' + f1(g.x0) + '" data-gx1="' + f1(g.x1) + '" data-label="' + esc(TS.CO[g.cargo.owner].name + ' · ' + g.cargo.pallets + ' 板 → ' + TS.LOCS[g.cargo.to].code) + '"' : '') + '>';
       g.items.forEach(function (it) {
         var co = coCls(it.owner), pcls = it.state === 'proposed' ? ' p-' + co : '', sub = it.levels > 1 ? '叠×' + it.levels : (PT_MARK[it.ptype] || '');
         var x = X(it.out ? Math.min(it.x, lp.len + 150 - it.l) : it.x) + (it.out ? 22 : 0), y = Y(it.y), w = it.l * k, h = it.w * k;
-        s += '<rect x="' + f1(x + 1) + '" y="' + f1(y + 1) + '" width="' + f1(w - 2) + '" height="' + f1(h - 2) + '" rx="4" ' + fillOf(it) + (it.out ? ' stroke="var(--err)" stroke-width="2"' : '') + '/>' +
+        var on = sel && (V.loadLine ? sel.cargo === it.cargo : sel.key === it.key);
+        s += '<g class="pl' + (on ? ' sel' : '') + (it.bad ? ' blk' : '') + '"' + (drag ? ' data-p="' + esc(it.key) + '"' : '') + '>' +
+          '<rect x="' + f1(x + 1) + '" y="' + f1(y + 1) + '" width="' + f1(w - 2) + '" height="' + f1(h - 2) + '" rx="4" ' + fillOf(it) + (it.out ? ' stroke="var(--err)" stroke-width="2"' : '') + '/>' +
           '<text class="tl' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + (sub ? h / 2 - 1 : h / 2 + 4)) + '">' + TS.LOCS[it.to].code + '</text>' +
-          (sub ? '<text class="tl sub' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + h / 2 + 11) + '">' + sub + '</text>' : '');
+          (sub ? '<text class="tl sub' + pcls + '" x="' + f1(x + w / 2) + '" y="' + f1(y + h / 2 + 11) + '">' + sub + '</text>' : '') + '</g>';
       });
       s += '</g>';
     });
@@ -247,9 +250,23 @@
     function pt(x, d, z) { return [ox + x * kx + d * dx, oy - z * kz - d * dy]; }       // d: distance from the near side
     function P(x, d, z) { var q = pt(x, d, z); return f1(q[0]) + ',' + f1(q[1]); }
     function poly(pts, attr) { return '<polygon points="' + pts.join(' ') + '" ' + attr + '/>'; }
-    var byId = {}, frontY = {};
+    var byId = {}, boxes = lp.items.filter(function (it) { return !it.out; }), T = 0.3;
     lp.groups.forEach(function (g) { byId[g.cargo.id] = g; });
-    lp.items.forEach(function (it) { frontY[it.x] = Math.max(frontY[it.x] == null ? -1 : frontY[it.x], it.y); });
+    /* does a hide behind b, seen from the near side at the doors? */
+    function before(a, b) { return (a.x + a.l <= b.x + T || a.y + a.w <= b.y + T) && !(b.x + b.l <= a.x + T || b.y + b.w <= a.y + T); }
+    /* far boxes first, so nearer ones cover them */
+    function farFirst() {
+      var done = [], state = boxes.map(function () { return 0; });
+      function visit(i) {
+        if (state[i]) return;
+        state[i] = 1;
+        boxes.forEach(function (o, j) { if (j !== i && before(o, boxes[i])) visit(j); });
+        done.push(boxes[i]);
+      }
+      boxes.map(function (it, i) { return i; }).sort(function (i, j) { return (boxes[i].y - boxes[j].y) || (boxes[i].x - boxes[j].x); }).forEach(visit);
+      return done;
+    }
+    function faceOpen(it) { return !boxes.some(function (o) { return o !== it && o.y >= it.y + it.w - T && o.x < it.x + it.l - 8 && o.x + o.l > it.x + 8; }); }
 
     var s = '<svg class="trailer-svg" style="max-width:' + Math.round(W * 1.3) + 'px" viewBox="0 0 ' + f1(W) + ' ' + f1(H) + '" role="img" aria-label="车厢立体示意图：已占 ' +
       E.pos(lp.used) + ' 个板位，共 ' + lp.cap + ' 个">' +
@@ -265,8 +282,7 @@
       var x0 = e.x + 2, x1 = e.x + e.l - 2, d0 = Wd - e.y - e.w + 2, d1 = Wd - e.y - 2, flat = [P(x0, d0, 0), P(x1, d0, 0), P(x1, d1, 0), P(x0, d1, 0)];
       s += e.state === 'reserved' ? '<g data-tip="预留板位：不开放申请">' + poly(flat, 'fill="url(#hx-res)" class="b3-res"') + '</g>' : poly(flat, 'class="b3-free"');
     });
-    /* far side first, then nose to doors, so nearer boxes cover the ones behind them */
-    lp.items.filter(function (it) { return !it.out; }).sort(function (a, b) { return (b.y - a.y) ? (a.y - b.y) : (a.x - b.x); }).forEach(function (it) {
+    farFirst().forEach(function (it) {
       var g = byId[it.cargo], co = coCls(it.owner), prop = it.state === 'proposed', kc = prop ? 'b3p' : 'b3', off = opt.dim && opt.dim(g.cargo);
       var x0 = it.x + 1.5, x1 = it.x + it.l - 1.5, d0 = Wd - it.y - it.w + 1.5, d1 = Wd - it.y - 1.5, z = Math.min(it.h * it.levels, Hz);
       s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(it.cargo) + '" data-tip="' + esc(tipFor(g, role, false)) + '">' +
@@ -278,7 +294,7 @@
         s += '<polyline class="b3-seam" points="' + f1(a[0]) + ',' + f1(a[1]) + ' ' + f1(b[0]) + ',' + f1(b[1]) + ' ' + f1(c[0]) + ',' + f1(c[1]) + '"/>';
       }
       var code = TS.LOCS[it.to].code, m;
-      if (it.y === frontY[it.x]) { m = pt((x0 + x1) / 2, d0, z / 2); s += '<text class="tl b3t' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3.5) + '">' + code + '</text>'; }
+      if (faceOpen(it)) { m = pt((x0 + x1) / 2, d0, z / 2); s += '<text class="tl b3t' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3.5) + '">' + code + '</text>'; }
       else { m = pt((x0 + x1) / 2, (d0 + d1) / 2, z); s += '<text class="tl b3t top' + (prop ? ' p-' + co : '') + '" x="' + f1(m[0]) + '" y="' + f1(m[1] + 3) + '">' + code + '</text>'; }
       s += '</g>';
     });
@@ -294,12 +310,13 @@
     opt = opt || {};
     function ls(k, v, unit, cls) { return '<div class="ls ' + (cls || '') + '"><span>' + k + '</span><b class="num">' + v + '</b><small>' + unit + '</small></div>'; }
     var hasProp = lp.proposedPos > 0;
-    var html = '<div class="trailer-box">' + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
+    var html = '<div class="trailer-box">' + U.loadTools(lp, opt) + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
       (lp.byOwner.AGS.positions ? '<span><i class="l-ags"></i>AGS</span>' : '') + (lp.byOwner.SPX.positions ? '<span><i class="l-spx"></i>SpeedX</span>' : '') +
       (hasProp ? '<span><i class="l-prop"></i>要加的货</span>' : '') + (lp.reserve ? '<span><i class="l-res"></i>预留</span>' : '') +
       (lp.slots.length > lp.reserve ? '<span><i class="l-free"></i>空位</span>' : '') +
-      (opt.drag && !V.view3d ? '<span class="draghint">' + ic('swap') + '可拖动调整顺序</span>' : '') +
-      (opt.drag && lp.manual ? '<button type="button" class="linkbtn" data-act="order-auto" data-ctx="' + esc(opt.drag) + '">恢复智能排列</button>' : '') + (opt.toggle ? U.viewToggle() : '') + '</div>';
+      '</div>';
+    var tight = opt.drag && lp.hand ? E.closedUp(trip, lp) : null;
+    if (tight) html += '<div class="note ok">' + ic('spark') + '<div>把空隙靠紧，还能多放 ' + tight.gain + ' 板。</div>' + U.btn('靠紧', 'load-close', { ctx: opt.drag }, 'small') + '</div>';
     html += '<div class="loadstats">' +
       (lp.overflow ? ls('装不下', E.pos(lp.overflow), '板超出', 'bad') : ls((hasProp ? '加入后还能放' : '预计还能放') + '<em class="est">估算</em>' + (opt.noBasis ? '' : U.q(TS.RULES.text(E.veh(trip)))), lp.free, '板', lp.free ? 'good' : '')) +
       (hasProp ? ls('要加的货', E.pos(lp.proposedPos), '板位', 'hot') : ls('已装', E.pos(lp.usedConfirmed), '/ ' + lp.cap + ' 板位' + (lp.reserve ? ' · 预留 ' + lp.reserve : ''))) +
@@ -310,8 +327,28 @@
     if (own.length && !opt.noBlockNote) {
       html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(own[0].blocked.cargo.to)) + ' 卸货时，会被送 ' + TS.LOCS[own[0].by.cargo.to].code + ' 的货挡住。</div></div>';
     }
+    var late = lp.stuck.filter(function (b) { return !b.blocked.proposed && !b.by.proposed; });
+    if (late.length && !opt.noBlockNote) {
+      html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(late[0].blocked.cargo.from)) + ' 装车时，送 ' + TS.LOCS[late[0].blocked.cargo.to].code + ' 的货进不去：外面已经有先装的货。</div></div>';
+    }
     if (lp.stackDenied.length) html += '<div class="note">' + ic('info') + '<div>' + lp.stackDenied.length + ' 批货叠两层会超高，已按单层计算。</div></div>';
     return html + '</div>';
+  };
+  /* the bar above the drawing: what can be done by hand (see 66-load.js), and the two views */
+  U.loadTools = function (lp, opt) {
+    var ctx = opt.drag, h = V.hist[ctx] || { undo: [], redo: [] }, c = ' data-ctx="' + esc(ctx) + '"', html = '';
+    function tool(act, icon, label, off, cls) {
+      return '<button type="button" class="ltool ' + (cls || '') + '" data-act="' + act + '"' + c + (off ? ' disabled' : '') + ' title="' + label + '" aria-label="' + label + '">' + ic(icon) + '<span>' + label + '</span></button>';
+    }
+    function way(v, label) { var on = V.loadLine === (v === '1'); return '<button type="button" data-act="load-way" data-v="' + v + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + label + '</button>'; }
+    if (ctx && !V.view3d) {
+      html = '<span class="seg sm" role="group" aria-label="拖动单块还是整批">' + way('0', '单块') + way('1', '整批') + '</span>' +
+        tool('load-turn', 'turn', '转向') + tool('load-undo', 'undo', '撤销', !h.undo.length, 'ico') + tool('load-redo', 'redo', '重做', !h.redo.length, 'ico') +
+        (lp.hand || lp.manual ? tool('order-auto', 'spark', '智能排列') : '') +
+        (lp.blocks.length || lp.stuck.length ? '<span class="lhint warn">' + ic('alert') + '有货会被挡住</span>' : lp.hand || lp.manual ? '' : '<span class="lhint">按住一块板拖动</span>');
+    }
+    if (opt.toggle) html += '<span class="end">' + U.viewToggle() + '</span>';
+    return html ? '<div class="loadtools">' + html + '</div>' : '';
   };
   U.viewToggle = function () {
     return '<span class="seg" role="group" aria-label="车厢视图"><button type="button" data-act="view3d" data-v="0" class="' + (V.view3d ? '' : 'on') + '">' + ic('grid') + ' 平面</button>' +

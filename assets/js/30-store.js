@@ -339,7 +339,7 @@
     var trip = {
       id: d.id || ('T-' + (++st.seq[d.owner])), owner: d.owner, branch: hub(stops[0].loc), status: mode === 'draft' ? 'draft' : 'ready',
       vehicle: d.vehicle || '53', carrier: d.carrier || '', driver: d.driver || '', truckNo: d.truckNo || '', lead: d.lead || me().person,
-      stops: stops, cargo: buildCargo(d, stops), manualOrder: !!d.manualOrder,
+      stops: stops, cargo: buildCargo(d, stops), manualOrder: !!d.manualOrder, layout: d.layout || null,
       share: { open: false, positions: 0, reserve: 0, deadline: null, note: '', allowPickup: true, allowDrop: false },
       cost: { linehaul: Number(d.linehaul) || 0, note: d.payNote || '' }, delayMin: 0, exceptions: [], comments: [], exec: { i: 0, phase: 'enroute' }, cw: null, createdAt: at, lastAt: at
     };
@@ -354,7 +354,7 @@
   S.updateTrip = act(function (id, d, mode) {
     var trip = S.trip(id), at = stamp(trip);
     trip.vehicle = d.vehicle; trip.carrier = d.carrier || ''; trip.driver = d.driver || ''; trip.truckNo = d.truckNo || ''; trip.lead = d.lead || trip.lead;
-    trip.stops = buildStops(d); trip.branch = hub(trip.stops[0].loc); trip.cargo = buildCargo(d, trip.stops); trip.manualOrder = !!d.manualOrder;
+    trip.stops = buildStops(d); trip.branch = hub(trip.stops[0].loc); trip.cargo = buildCargo(d, trip.stops); trip.manualOrder = !!d.manualOrder; trip.layout = d.layout || null;
     trip.cost.linehaul = Number(d.linehaul) || 0; trip.cost.note = d.payNote || '';
     bookLines(trip, at);
     trip.status = mode === 'draft' ? 'draft' : 'ready';
@@ -422,31 +422,21 @@
   });
 
   /* ------------------------------------------------- the order on the floor */
-  var keepOrder = act(function (trip, cargoId, order) {
-    var at = stamp(trip), live = running(trip);
-    E.applyOrder(trip, order);
-    var c = trip.cargo.filter(function (x) { return x.id === cargoId; })[0];
-    var last = st.activity[st.activity.length - 1];
-    if (last && last.trip === trip.id && last.role === me().id && last.text.indexOf('调整装载顺序') === 0) { last.at = at; last.text = '调整装载顺序（多次拖动）'; }
-    else {
-      log(trip, at, 'act', '调整装载顺序：移动了 ' + coName(c.owner) + ' 送 ' + TS.LOCS[c.to].code + ' 的 ' + c.pallets + ' 板', live ? 'all' : 'ops');
-      if (live) notify(whsOf(trip), trip, trip.id + ' 的装载顺序有调整，请以最新装载图为准', at);
-    }
+  /* a new way to stand the load on the floor (a drag, a turn, an undo): see E.arrangement. The feed keeps one line for a
+     row of changes, and the docks are told once */
+  var keepPlan = act(function (trip, plan) {
+    var at = stamp(trip), live = running(trip), last = st.activity[st.activity.length - 1];
+    E.arrange(trip, plan);
+    if (last && last.trip === trip.id && last.role === me().id && last.text === '调整了装载图') { last.at = at; return; }
+    log(trip, at, 'act', '调整了装载图', live ? 'all' : 'ops');
+    if (live) notify(whsOf(trip), trip, trip.id + ' 的装载图有调整，请以最新的为准', at);
   });
-  /* dragging a line of cargo to another place; a refusal comes back with the reason and changes nothing */
-  S.reorder = function (tripId, cargoId, toIndex) {
-    var trip = S.trip(tripId), r = E.reorder(trip, cargoId, toIndex);
-    if (!r.ok || r.same) return r;
-    keepOrder(trip, cargoId, r.order);
-    r.blocks = E.loadPlan(trip).blocks.length;
-    return r;
+  S.arrange = function (tripId, plan) {
+    var trip = S.trip(tripId);
+    if (!trip || !S.can(me().id, 'order', trip)) return { ok: false, why: '这趟车现在不能改装载图。' };
+    keepPlan(trip, plan);
+    return { ok: true };
   };
-  S.autoOrder = act(function (tripId) {
-    var trip = S.trip(tripId), at = stamp(trip), live = running(trip);
-    trip.manualOrder = false;
-    log(trip, at, 'act', '装载顺序恢复为智能排列：后卸的货靠车头', live ? 'all' : 'ops');
-    if (live) notify(whsOf(trip), trip, trip.id + ' 的装载顺序有调整，请以最新装载图为准', at);
-  });
 
   /* -------------------------------------------------------- share requests */
   function cleanCargo(c) {

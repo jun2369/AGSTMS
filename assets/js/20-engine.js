@@ -134,15 +134,117 @@
   };
   E.pos = function (n) { return String(Math.round(n * 2) / 2); };
 
+  /* ---- standing pallets on the floor: rectangles { x, y, l, w } in inches, x from the nose, y across */
+  var EPS = 0.01, TOL = 0.3;                       // hand-placed pallets are kept to a tenth of an inch, so edges may touch
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function hits(a, b) { return a.x < b.x + b.l - TOL && b.x < a.x + a.l - TOL && a.y < b.y + b.w - TOL && b.y < a.y + a.w - TOL; }
+  function behind(a, b) { return b.x >= a.x + a.l - TOL; }                                  // b stands nearer the doors than a
+  function sameLane(a, b) { return Math.min(a.y + a.w, b.y + b.w) - Math.max(a.y, b.y) > 4; }
+  /* the stretches across the trailer that are open all the way from x to x + l */
+  function gapsAt(obs, x, l, W) {
+    var out = [], y = 0;
+    obs.filter(function (o) { return o.x < x + l - TOL && x < o.x + o.l - TOL; }).sort(function (a, b) { return a.y - b.y; })
+      .forEach(function (o) { if (o.y - y > 1) out.push([y, o.y]); y = Math.max(y, o.y + o.w); });
+    if (W - y > 1) out.push([y, W]);
+    return out;
+  }
+  /* as many pallets of width w as such a stretch takes, evenly apart */
+  function spread(gap, w) {
+    var room = gap[1] - gap[0], n = Math.floor((room + TOL) / w), s = clamp((room - n * w) / (n + 1), 0, 10), ys = [];
+    for (var i = 0; i < n; i++) ys.push(gap[0] + s + i * (w + s));
+    return ys;
+  }
+  /* where a pallet of length l could begin: at the nose, or right behind another one */
+  function startsOf(obs, l, L) {
+    var seen = {}, out = [];
+    [0].concat(obs.map(function (o) { return o.x + o.l; })).forEach(function (x) {
+      var k = Math.round(x * 10);
+      if (!seen[k] && x + l <= L + TOL) { seen[k] = 1; out.push(x); }
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  /* what still fits between pallets that somebody placed by hand, in standard pallets */
+  function slotsBetween(obs, L, W) {
+    var all = obs.slice(), slots = [], from = -1, hit;
+    function open(x) {
+      if (hit || x < from - 0.05) return;
+      var ys = [];
+      gapsAt(all, x, R.slotL, W).forEach(function (g) { ys = ys.concat(spread(g, R.slotW)); });
+      if (ys.length) hit = { x: x, ys: ys };
+    }
+    for (var guard = 0; guard < 200; guard++) {
+      hit = null;
+      startsOf(all, R.slotL, L).forEach(open);
+      if (!hit) break;
+      from = hit.x;
+      for (var i = 0; i < hit.ys.length; i++) { var s = { x: hit.x, y: hit.ys[i], l: R.slotL, w: R.slotW }; slots.push(s); all.push(s); }
+    }
+    return slots;
+  }
+  /* a pallet nobody placed yet, in a load that was placed by hand: the first place from the nose where it is in nobody's
+     way, else the first it can be brought to, else the first where it fits */
+  function seatFor(it, obs, L, W) {
+    var xs = startsOf(obs, it.l, L);
+    function clash(c, pass) {
+      return obs.some(function (o) {
+        if (!sameLane(c, o)) return false;
+        var inner = behind(c, o) ? c : behind(o, c) ? o : null, outer = inner === c ? o : c;
+        return !!inner && (outer.pi < inner.pi || (pass === 0 && outer.di > inner.di));
+      });
+    }
+    for (var pass = 0; pass < 3; pass++) {
+      for (var i = 0; i < xs.length; i++) {
+        var gs = gapsAt(obs, xs[i], it.l, W);
+        for (var g = 0; g < gs.length; g++) {
+          var ys = spread(gs[g], it.w);
+          for (var k = 0; k < ys.length; k++) {
+            var c = { x: xs[i], y: ys[k], l: it.l, w: it.w, pi: it.pi, di: it.di };
+            if (pass === 2 || !clash(c, pass)) return c;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  /* the place closest to (x, y) where a pallet of l x w can stand; it settles against its neighbours. null: none within reach */
+  function closestSpot(l, w, x, y, obs, L, W, reach) {
+    if (l > L + EPS || w > W + EPS) return null;
+    function uniq(raw, list, max) {
+      var seen = {}, out = [{ v: raw, raw: true }];
+      list.forEach(function (v) { var k = Math.round(v * 10); if (!seen[k] && v >= -EPS && v <= max + EPS) { seen[k] = 1; out.push({ v: clamp(v, 0, max) }); } });
+      return out;
+    }
+    x = clamp(x, 0, L - l); y = clamp(y, 0, W - w);
+    var ax = [0, L - l], ay = [0, W - w];
+    obs.forEach(function (o) { ax.push(o.x + o.l, o.x - l, o.x, o.x + o.l - l); ay.push(o.y + o.w, o.y - w, o.y, o.y + o.w - w); });
+    var xs = uniq(x, ax, L - l), ys = uniq(y, ay, W - w), cands = [], i, j;
+    for (i = 0; i < xs.length; i++) {
+      for (j = 0; j < ys.length; j++) {
+        var dx = xs[i].v - x, dy = ys[j].v - y, d = dx * dx + dy * dy;
+        if (d <= reach * reach) cands.push({ x: xs[i].v, y: ys[j].v, l: l, w: w, cost: d + (xs[i].raw ? 81 : 0) + (ys[j].raw ? 81 : 0) });
+      }
+    }
+    cands.sort(function (a, b) { return (a.cost - b.cost) || (a.x - b.x) || (a.y - b.y); });
+    for (i = 0; i < cands.length; i++) {
+      for (j = 0; j < obs.length; j++) if (hits(cands[i], obs[j])) break;
+      if (j === obs.length) return cands[i];
+    }
+    return null;
+  }
+
   /* Lay the cargo out on the trailer floor, nose first.
      Order: what is picked up first goes in first; within one pickup, what comes off last goes in first
      (or the order the planner dragged it into, when trip.manualOrder is set).
-     opt.extra: lines being tried out (drawn as "proposed"); opt.stops: the route they would ride on.
-     Returns the pallets as rectangles (items), the standard pallets that still fit (slots) and the figures. */
+     trip.layout holds the places of pallets somebody moved or turned by hand, { "c1#0": { x, y, r } }: line and stack,
+     inches, r = 1 when it stands turned by 90 degrees. Pallets without a place there are given one.
+     opt.extra: lines being tried out (drawn as "proposed"); opt.stops: the route they would ride on;
+     opt.layout: other places than the trip's own, null for none; opt.seq, opt.turns: pack the rows in this sequence of
+     pallets, with these turned. Returns the pallets as rectangles (items), what still fits (slots) and the figures. */
   E.loadPlan = function (trip, opt) {
     opt = opt || {};
-    var veh = E.veh(trip), L = veh.len, W = veh.wid, EPS = 0.01;
-    var stops = opt.stops || trip.stops;
+    var veh = E.veh(trip), L = veh.len, W = veh.wid;
+    var stops = opt.stops || trip.stops, hand = opt.layout !== undefined ? opt.layout : trip.layout, turns = opt.turns || {};
     var pOrder = {}, dOrder = {};
     stops.forEach(function (s, i) { if (s.kind !== 'via') (s.kind === 'pickup' ? pOrder : dOrder)[s.loc] = i; });
     function pi(c) { return pOrder[c.from] != null ? pOrder[c.from] : 50; }
@@ -155,49 +257,81 @@
       return (pi(a.c) - pi(b.c)) || (manual ? 0 : (di(b.c) - di(a.c))) || (a.seq - b.seq);
     });
 
-    var rows = [], items = [], groups = [], weight = 0, cur = null, outPos = 0;
+    var rows = [], items = [], groups = [], slots = [], weight = 0, cur = null, outPos = 0;
     var byOwner = { AGS: { pallets: 0, positions: 0 }, SPX: { pallets: 0, positions: 0 } };
+    function share(it) { return perStack({ l: it.l, w: it.w }, veh); }              // floor positions under one stack, the way it stands
     lines.forEach(function (ln, gi) {
       var c = ln.c, pt = E.ptype(c), n = Math.max(0, Number(c.pallets) || 0), stack = E.canStack(c, veh);
       var stacks = stack ? Math.ceil(n / R.stackPer) : n, left = n, h = Math.min(E.palletH(c), veh.hgt);
-      var g = { cargo: c, proposed: ln.proposed, need: E.positionsFor(c, veh), di: di(c), pi: pi(c), items: [], stacks: stacks,
+      var g = { cargo: c, proposed: ln.proposed, need: 0, di: di(c), pi: pi(c), items: [], stacks: stacks,
                 stackDenied: !!c.stackable && !stack, x0: null, x1: null };
       for (var k = 0; k < stacks; k++) {
-        var lv = stack ? Math.min(R.stackPer, left) : 1;
+        var lv = stack ? Math.min(R.stackPer, left) : 1, key = c.id + '#' + k, at = hand && !ln.proposed ? hand[key] : null, r = at ? !!at.r : !!turns[key];
         left -= lv;
-        if (!cur || cur.used + pt.w > W + EPS) { cur = { x: cur ? cur.x + cur.depth : 0, depth: 0, used: 0, items: [], slots: [] }; rows.push(cur); }
-        var it = { cargo: c.id, owner: c.owner, to: c.to, state: ln.proposed ? 'proposed' : 'cargo', gi: gi, x: cur.x, y: 0, l: pt.l, w: pt.w, h: h,
-                   levels: lv, ptype: pt.id, out: false };
-        cur.items.push(it); cur.used += pt.w; cur.depth = Math.max(cur.depth, pt.l);
+        var it = { key: key, cargo: c.id, owner: c.owner, to: c.to, state: ln.proposed ? 'proposed' : 'cargo', gi: gi, pi: g.pi, di: g.di, x: 0, y: 0,
+                   l: r ? pt.w : pt.l, w: r ? pt.l : pt.w, r: r, h: h, levels: lv, ptype: pt.id, out: false };
         items.push(it); g.items.push(it);
       }
       groups.push(g);
       weight += Number(c.weight) || 0;
-      if (byOwner[c.owner]) { byOwner[c.owner].pallets += n; byOwner[c.owner].positions += g.need; }
-    });
-    var usedLen = cur ? cur.x + cur.depth : 0, front = usedLen;
-    items.forEach(function (it) { if (it.x + it.l > L + EPS) { it.out = true; outPos += perStack(TS.PALLETS[it.ptype], veh); } });
-    groups.forEach(function (g) {
-      g.items.forEach(function (it) { g.x0 = g.x0 == null ? it.x : Math.min(g.x0, it.x); g.x1 = g.x1 == null ? it.x + it.l : Math.max(g.x1, it.x + it.l); });
+      if (byOwner[c.owner]) byOwner[c.owner].pallets += n;
     });
 
-    /* what still fits, counted in standard pallets: beside the last pallet first, then row by row to the doors */
-    var slots = [], sl = R.slotL, sw = R.slotW, j, s;
-    if (cur && cur.x + Math.max(cur.depth, sl) <= L + EPS) {
-      var beside = Math.floor((W - cur.used + EPS) / sw);
-      for (j = 0; j < beside; j++) { s = { x: cur.x, y: 0, l: sl, w: sw }; cur.slots.push(s); slots.push(s); }
-      if (beside) front = cur.x + Math.max(cur.depth, sl);
+    var usedLen = 0, j, s;
+    if (!hand) {
+      /* row by row across the trailer: a pallet joins the row while there is width left for it */
+      var line = items;
+      if (opt.seq) {
+        var rank = {};
+        opt.seq.forEach(function (k2, i2) { rank[k2] = i2; });
+        line = items.map(function (it2, i2) { return { it: it2, k: rank[it2.key] != null ? rank[it2.key] : 9999 + i2 }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.it; });
+      }
+      line.forEach(function (it2) {
+        if (!cur || cur.used + it2.w > W + EPS) { cur = { x: cur ? cur.x + cur.depth : 0, depth: 0, used: 0, items: [], slots: [] }; rows.push(cur); }
+        it2.x = cur.x; cur.items.push(it2); cur.used += it2.w; cur.depth = Math.max(cur.depth, it2.l);
+      });
+      usedLen = cur ? cur.x + cur.depth : 0;
+      items.forEach(function (it2) { it2.out = it2.x + it2.l > L + EPS; });
+      /* what still fits, counted in standard pallets: beside the last pallet first, then row by row to the doors */
+      var front = usedLen, sl = R.slotL, sw = R.slotW;
+      if (cur && cur.x + Math.max(cur.depth, sl) <= L + EPS) {
+        var beside = Math.floor((W - cur.used + EPS) / sw);
+        for (j = 0; j < beside; j++) { s = { x: cur.x, y: 0, l: sl, w: sw }; cur.slots.push(s); slots.push(s); }
+        if (beside) front = cur.x + Math.max(cur.depth, sl);
+      }
+      for (var x = front; x + sl <= L + EPS; x += sl) {
+        var row = { x: x, depth: sl, used: 0, items: [], slots: [] };
+        for (j = 0; j < across(sw, veh); j++) { s = { x: x, y: 0, l: sl, w: sw }; row.slots.push(s); slots.push(s); }
+        rows.push(row);
+      }
+      /* spread each row across the width */
+      rows.forEach(function (r2) {
+        var all = r2.items.concat(r2.slots), total = all.reduce(function (n2, e) { return n2 + e.w; }, 0);
+        var gap = clamp((W - total) / (all.length + 1), 0, 10), y = gap;
+        all.forEach(function (e) { e.y = y; y += e.w + gap; });
+      });
+    } else {
+      /* placed by hand: every pallet where it was put, as long as it fits there; the others find a place around them */
+      var stand = [], loose = [], wait = 0;
+      items.forEach(function (it2) {
+        var a = it2.state === 'proposed' ? null : hand[it2.key];
+        if (a) { it2.x = a.x; it2.y = a.y; }
+        if (a && a.x >= -TOL && a.y >= -TOL && a.x + it2.l <= L + TOL && a.y + it2.w <= W + TOL && !stand.some(function (o) { return hits(it2, o); })) stand.push(it2);
+        else loose.push(it2);
+      });
+      loose.forEach(function (it2) {
+        var a = seatFor(it2, stand, L, W);
+        if (a) { it2.x = a.x; it2.y = a.y; stand.push(it2); }
+        else { it2.out = true; it2.x = L + 4 + Math.floor(wait / 2) * 50; it2.y = wait % 2 ? W - it2.w : 0; wait++; }
+      });
+      stand.forEach(function (it2) { usedLen = Math.max(usedLen, it2.x + it2.l); });
+      slots = slotsBetween(stand, L, W);
     }
-    for (var x = front; x + sl <= L + EPS; x += sl) {
-      var row = { x: x, depth: sl, used: 0, items: [], slots: [] };
-      for (j = 0; j < across(sw, veh); j++) { s = { x: x, y: 0, l: sl, w: sw }; row.slots.push(s); slots.push(s); }
-      rows.push(row);
-    }
-    /* spread each row across the width */
-    rows.forEach(function (r) {
-      var all = r.items.concat(r.slots), total = all.reduce(function (n, e) { return n + e.w; }, 0);
-      var gap = Math.max(0, Math.min((W - total) / (all.length + 1), 10)), y = gap;
-      all.forEach(function (e) { e.y = y; y += e.w + gap; });
+    items.forEach(function (it2) { if (it2.out) outPos += share(it2); });
+    groups.forEach(function (g) {
+      g.need = half(g.items.reduce(function (n, it2) { return n + share(it2); }, 0));
+      if (byOwner[g.cargo.owner]) byOwner[g.cargo.owner].positions += g.need;
+      g.items.forEach(function (it2) { g.x0 = g.x0 == null ? it2.x : Math.min(g.x0, it2.x); g.x1 = g.x1 == null ? it2.x + it2.l : Math.max(g.x1, it2.x + it2.l); });
     });
 
     var used = groups.reduce(function (n, g) { return n + g.need; }, 0);
@@ -206,18 +340,30 @@
     var reserve = Math.max(0, Math.min((trip.share && trip.share.reserve) || 0, freeAll));
     slots.forEach(function (sl2, i) { sl2.state = i < reserve ? 'reserved' : 'free'; });
 
-    /* a line nearer the doors that leaves later than a line deeper in blocks it */
-    var blocks = [];
-    for (var a = 0; a < groups.length; a++) {
-      for (var b = a + 1; b < groups.length; b++) {
-        if (groups[a].di < groups[b].di) blocks.push({ blocked: groups[a], by: groups[b] });
-      }
+    /* blocks: freight nearer the doors that leaves later than freight deeper in. stuck: freight that is loaded later than
+       freight standing between it and the doors (only possible when somebody placed the pallets) */
+    var blocks = [], stuck = [], a, b;
+    if (!hand) {
+      for (a = 0; a < groups.length; a++) for (b = a + 1; b < groups.length; b++) if (groups[a].di < groups[b].di) blocks.push({ blocked: groups[a], by: groups[b] });
+    } else {
+      var seen = {}, once = function (list, tag, inn, outer) {
+        inn.bad = true;
+        var k = tag + inn.gi + '|' + outer.gi;
+        if (!seen[k]) { seen[k] = 1; list.push({ blocked: groups[inn.gi], by: groups[outer.gi] }); }
+      };
+      items.forEach(function (p) {
+        items.forEach(function (q) {
+          if (p.out || q.out || !behind(p, q) || !sameLane(p, q)) return;
+          if (p.di < q.di) once(blocks, 'b', p, q);
+          if (p.pi > q.pi) once(stuck, 's', p, q);
+        });
+      });
     }
     return {
-      cap: veh.positions, len: L, wid: W, hgt: veh.hgt, rows: rows, items: items, slots: slots, groups: groups, manual: manual,
+      cap: veh.positions, len: L, wid: W, hgt: veh.hgt, rows: rows, items: items, slots: slots, groups: groups, manual: manual, hand: !!hand,
       used: used, usedConfirmed: used - proposedPos, proposedPos: proposedPos, usedLen: usedLen,
       reserve: reserve, free: freeAll - reserve, freeAll: freeAll, overflow: outPos ? half(outPos) : 0,
-      weight: weight, maxLbs: veh.maxLbs, overweight: weight > veh.maxLbs, blocks: blocks, byOwner: byOwner,
+      weight: weight, maxLbs: veh.maxLbs, overweight: weight > veh.maxLbs, blocks: blocks, stuck: stuck, byOwner: byOwner,
       stackDenied: groups.filter(function (g) { return g.stackDenied; })
     };
   };
@@ -229,11 +375,18 @@
     return Math.max(0, Math.floor(Math.min(trip.share.positions, lp.free)));
   };
 
+  /* the lines as they stand from the nose to the doors */
+  E.lineOrder = function (lp) {
+    var gs = lp.groups.filter(function (g) { return !g.proposed; });
+    if (!lp.hand) return gs;
+    function mid(g) { return g.items.length ? g.items.reduce(function (n, it) { return n + it.x + it.l / 2; }, 0) / g.items.length : 9999; }
+    return gs.map(function (g, i) { return { g: g, m: mid(g), i: i }; }).sort(function (a, b) { return (a.m - b.m) || (a.i - b.i); }).map(function (o) { return o.g; });
+  };
   /* Moving one line of cargo to another place in the loading order (dragging it on the floor plan).
      toIndex counts the gaps between the other lines, 0 = deepest, at the nose. Freight is loaded dock by dock, so a
      line can only move among the lines loaded at the same dock: a refusal always says why. */
   E.reorder = function (trip, cargoId, toIndex) {
-    var gs = E.loadPlan(trip).groups.filter(function (g) { return !g.proposed; });
+    var gs = E.lineOrder(E.loadPlan(trip));
     var ids = gs.map(function (g) { return g.cargo.id; }), me = gs[ids.indexOf(cargoId)];
     if (!me) return { ok: false, why: '找不到这批货。' };
     var rest = gs.filter(function (g) { return g !== me; });
@@ -252,6 +405,100 @@
     trip.cargo.sort(function (a, b) { return (rank[a.id] != null ? rank[a.id] : 999) - (rank[b.id] != null ? rank[b.id] : 999); });
     trip.manualOrder = true;
     return trip;
+  };
+
+  /* ---- placing single pallets by hand.  An arrangement { layout, manualOrder, order } says how the load stands: it is
+     what undo goes back to, and what a drag, a turn or a new order produces. Nothing here changes the trip itself. */
+  E.arrangement = function (trip) {
+    return { layout: trip.layout ? JSON.parse(JSON.stringify(trip.layout)) : null, manualOrder: !!trip.manualOrder, order: trip.cargo.map(function (c) { return c.id; }) };
+  };
+  E.arrange = function (trip, a) {
+    E.applyOrder(trip, a.order);
+    trip.manualOrder = !!a.manualOrder;
+    trip.layout = a.layout ? JSON.parse(JSON.stringify(a.layout)) : null;
+    return trip;
+  };
+  /* the trip as it would stand with this arrangement */
+  E.arranged = function (trip, a) { return E.arrange(Object.assign({}, trip, { cargo: trip.cargo.slice() }), a); };
+  /* what the load looks like, whichever pallet of a line stands where: two arrangements with the same picture are the same */
+  E.picture = function (lp) {
+    return lp.items.map(function (it) { return [it.cargo, it.levels, r1(it.x), r1(it.y), r1(it.l), r1(it.w), it.out ? 1 : 0].join(','); }).sort().join('|');
+  };
+  function placesOf(lp) {
+    var lay = {};
+    lp.items.forEach(function (it) { if (!it.out && it.state !== 'proposed') lay[it.key] = { x: r1(it.x), y: r1(it.y), r: it.r ? 1 : 0 }; });
+    return lay;
+  }
+  function itemOf(lp, key) { return lp.items.filter(function (it) { return it.key === key; })[0] || null; }
+  function wellInside(cx, cy, o) { return Math.abs(cx - o.x - o.l / 2) < o.l * 0.32 && Math.abs(cy - o.y - o.w / 2) < o.w * 0.32; }
+
+  /* Where a pallet lands when it is let go with its corner at (x, y): the closest place it fits, or, over the middle of
+     another pallet, that one's place while the other takes its own. null: nowhere near.
+     turned: which way it should stand (left out: the way it stands now) */
+  E.landing = function (lp, key, x, y, turned) {
+    var me = itemOf(lp, key), L = lp.len, W = lp.wid;
+    if (!me) return null;
+    var flip = turned != null && !!turned !== me.r, l = flip ? me.w : me.l, w = flip ? me.l : me.w, r = flip ? !me.r : me.r;
+    var obs = lp.items.filter(function (o) { return !o.out && o.key !== key; });
+    x = clamp(x, 0, Math.max(0, L - l)); y = clamp(y, 0, Math.max(0, W - w));
+    var over = me.out ? null : obs.filter(function (o) { return wellInside(x + l / 2, y + w / 2, o); })[0];
+    if (over && over.state !== 'proposed') {
+      var rest = obs.filter(function (o) { return o !== over; });
+      var a = closestSpot(l, w, over.x + (over.l - l) / 2, over.y + (over.w - w) / 2, rest, L, W, 14);
+      var b = a && closestSpot(over.l, over.w, me.x + (me.l - over.l) / 2, me.y + (me.w - over.w) / 2, rest.concat([a]), L, W, 14);
+      if (b) return { x: a.x, y: a.y, l: l, w: w, r: r, swap: over.key, back: { x: b.x, y: b.y } };
+    }
+    var p = closestSpot(l, w, x, y, obs, L, W, 60);
+    return p ? { x: p.x, y: p.y, l: l, w: w, r: r } : null;
+  };
+  function handed(trip, layout) { var a = E.arrangement(trip); a.layout = layout; return a; }
+  /* the arrangement after that landing */
+  E.moved = function (trip, lp, key, land) {
+    var lay = placesOf(lp);
+    lay[key] = { x: r1(land.x), y: r1(land.y), r: land.r ? 1 : 0 };
+    if (land.swap) lay[land.swap] = { x: r1(land.back.x), y: r1(land.back.y), r: lay[land.swap].r };
+    return handed(trip, lay);
+  };
+  /* turned by 90 degrees where it stands, or as close to it as there is room. null: no room */
+  E.turned = function (trip, key) {
+    var lp = E.loadPlan(trip), me = itemOf(lp, key);
+    if (!me) return null;
+    var obs = lp.items.filter(function (o) { return !o.out && o.key !== key; });
+    var p = closestSpot(me.w, me.l, me.x + (me.l - me.w) / 2, me.y + (me.w - me.l) / 2, obs, lp.len, lp.wid, 60);
+    return p ? E.moved(trip, lp, key, { x: p.x, y: p.y, r: !me.r }) : null;
+  };
+  /* all pallets packed again row by row, in the sequence they stand in now; flags: which are turned */
+  function repack(trip, lp, turns, seq) {
+    seq = seq || lp.items.filter(function (it) { return it.state !== 'proposed'; }).slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); }).map(function (it) { return it.key; });
+    var np = E.loadPlan(trip, { layout: null, seq: seq, turns: turns });
+    return { lp: np, layout: np.items.some(function (it) { return it.out; }) ? null : placesOf(np) };
+  }
+  function turnsOf(lp) { var t = {}; lp.items.forEach(function (it) { if (it.r) t[it.key] = 1; }); return t; }
+  /* a whole line turned (back, when all of it already is). null: it would not fit any more */
+  E.turnedLine = function (trip, cargoId) {
+    var lp = E.loadPlan(trip), t = turnsOf(lp), mine = lp.items.filter(function (it) { return it.cargo === cargoId; }), on = mine.some(function (it) { return !it.r; });
+    mine.forEach(function (it) { if (on) t[it.key] = 1; else delete t[it.key]; });
+    var p = repack(trip, lp, t);
+    return p.layout ? handed(trip, p.layout) : null;
+  };
+  /* the gaps closed, nose first; null when that gains nothing */
+  E.closedUp = function (trip, lp) {
+    lp = lp || E.loadPlan(trip);
+    if (!lp.hand) return null;
+    var p = repack(trip, lp, turnsOf(lp));
+    return p.layout && p.lp.freeAll > lp.freeAll ? { arrangement: handed(trip, p.layout), gain: p.lp.freeAll - lp.freeAll } : null;
+  };
+  /* a whole line at another place in the order: the rows are packed again, turned pallets stay turned */
+  E.reordered = function (trip, order) {
+    var lp = E.loadPlan(trip), t = turnsOf(lp), a = { layout: null, manualOrder: true, order: order };
+    if (!Object.keys(t).length) return a;
+    var seq = [];
+    order.forEach(function (id) {
+      lp.items.filter(function (it) { return it.cargo === id; }).sort(function (p, q) { return (p.x - q.x) || (p.y - q.y); }).forEach(function (it) { seq.push(it.key); });
+    });
+    var p = repack(trip, lp, t, seq);
+    a.layout = p.layout;
+    return a;
   };
 
   /* --------------------------------------------------- trying a request out */

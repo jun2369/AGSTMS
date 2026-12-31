@@ -92,6 +92,51 @@ ok('dragging: a line moves among the lines of its dock, and a refusal says why',
   assert.deepStrictEqual(lp.groups.map((g) => g.cargo.id), yes.order); assert.ok(lp.blocks.length > 0);
   assert.ok(E.reorder(t, ids[0], 2).same);
 });
+/* ---- placing pallets by hand */
+const places = (lp) => Object.fromEntries(lp.items.filter((i) => !i.out).map((i) => [i.key, { x: Math.round(i.x * 10) / 10, y: Math.round(i.y * 10) / 10, r: i.r ? 1 : 0 }]));
+const tidy = (lp) => {                                              // nothing overlaps, nothing sticks out
+  const all = lp.items.filter((i) => !i.out).concat(lp.slots), T = 0.31;
+  all.forEach((a) => assert.ok(a.x >= -T && a.y >= -T && a.x + a.l <= lp.len + T && a.y + a.w <= lp.wid + T, 'outside ' + JSON.stringify(a)));
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(!(a.x < b.x + b.l - T && b.x < a.x + a.l - T && a.y < b.y + b.w - T && b.y < a.y + a.w - T), 'overlap ' + JSON.stringify([a, b]))));
+};
+const copy = (id) => JSON.parse(JSON.stringify(S.trip(id)));
+ok('by hand: taking over the automatic plan of every trip changes no figure', () => {
+  st.trips.forEach((t0) => {
+    const t = JSON.parse(JSON.stringify(t0)), a = E.loadPlan(t); t.layout = places(a);
+    const b = E.loadPlan(t); tidy(b);
+    assert.deepStrictEqual([b.used, b.free, b.freeAll, b.overflow, b.weight, b.items.length], [a.used, a.free, a.freeAll, a.overflow, a.weight, a.items.length], t.id);
+  });
+});
+ok('by hand: a pallet lands on the closest free place, or changes places with the one under it', () => {
+  const t = copy('T-1042'), lp = E.loadPlan(t), first = lp.items[0];
+  const land = E.landing(lp, 'c1#0', 590, 50); assert.ok(land && !land.swap && land.x > 500, JSON.stringify(land));
+  E.arrange(t, E.moved(t, lp, 'c1#0', land));
+  const after = E.loadPlan(t); tidy(after); assert.ok(after.hand); assert.strictEqual(after.freeAll, lp.freeAll); assert.ok(after.blocks.length > 0, 'the CMH pallet at the doors is in the way of IND');
+  const target = after.items.find((i) => i.key === 'c4#0'), me = after.items.find((i) => i.key === 'c1#2');
+  const sw = E.landing(after, 'c1#2', target.x + 3, target.y - 2); assert.strictEqual(sw.swap, 'c4#0');
+  E.arrange(t, E.moved(t, after, 'c1#2', sw));
+  const last = E.loadPlan(t); tidy(last);
+  assert.ok(Math.abs(last.items.find((i) => i.key === 'c4#0').x - me.x) < 0.2 && Math.abs(last.items.find((i) => i.key === 'c1#2').x - target.x) < 0.2);
+  assert.strictEqual(first.x, 0, 'the plan it started from is not touched');
+  assert.strictEqual(E.landing(E.loadPlan(mk([{ pallets: 26 }])), 'c1#0', 0, 500).swap !== undefined, true);
+});
+ok('by hand: turning pallets makes room, 30 standard pallets instead of 26, and an undo brings everything back', () => {
+  const t = mk([{ pallets: 20 }]), was = E.arrangement(t), pic = E.picture(E.loadPlan(t));
+  assert.strictEqual(E.loadPlan(t).freeAll, 6);
+  E.arrange(t, E.turned(t, 'c1#0')); let lp = E.loadPlan(t); tidy(lp); assert.ok(lp.items[0].r); assert.strictEqual(lp.items.filter((i) => i.r).length, 1);
+  E.arrange(t, E.turnedLine(t, 'c1')); lp = E.loadPlan(t); tidy(lp); assert.ok(lp.items.every((i) => i.r)); assert.strictEqual(lp.freeAll, 8);
+  E.arrange(t, was); assert.strictEqual(E.picture(E.loadPlan(t)), pic); assert.ok(!E.loadPlan(t).hand);
+  const all = mk([{ pallets: 26 }]); E.arrange(all, E.turnedLine(all, 'c1')); all.cargo[0].pallets = 29; lp = E.loadPlan(all); tidy(lp); assert.strictEqual(lp.overflow, 0);
+});
+ok('by hand: gaps can be closed up, and freight added later finds its own place', () => {
+  const t = mk([{ pallets: 6 }, { pallets: 4, to: 'ST_IND' }]); let lp = E.loadPlan(t); const free = lp.freeAll;
+  const lay = places(lp); lay['c2#3'].x = 300; lay['c2#2'].x = 212; t.layout = lay;
+  lp = E.loadPlan(t); tidy(lp); assert.ok(lp.freeAll < free);
+  const c = E.closedUp(t); assert.ok(c && c.gain > 0); E.arrange(t, c.arrangement); assert.strictEqual(E.loadPlan(t).freeAll, free); assert.strictEqual(E.closedUp(t), null);
+  t.cargo.push(Object.assign({}, t.cargo[1], { id: 'c3', pallets: 3 }));
+  lp = E.loadPlan(t); tidy(lp); assert.strictEqual(lp.freeAll, free - 3); assert.strictEqual(lp.overflow, 0); assert.strictEqual(lp.blocks.length, 0, 'the added IND freight does not stand in the way');
+  t.cargo.push(Object.assign({}, t.cargo[0], { id: 'c4', pallets: 20 })); assert.ok(E.loadPlan(t).overflow > 0);
+});
 ok('the two ORD warehouses are a few miles apart', () => {
   const mi = E.miles('WH_AGS_ORD', 'WH_SPX_ORD');
   assert.ok(mi >= 3 && mi <= 6, 'got ' + mi);
