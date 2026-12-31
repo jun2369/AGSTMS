@@ -93,13 +93,14 @@
   var WIDE = { '，': ', ', '、': ', ', '。': '. ', '：': ': ', '；': '; ', '（': ' (', '）': ') ', '！': '! ', '？': '? ', '「': '"', '」': '"', '『': '"', '』': '"',
                '《': '"', '》': '"', '～': '~', '【': '[', '】': '] ', '　': ' ' };
   function ascii(s) { return s.replace(/[，、。：；（）！？「」『』《》～【】　]/g, function (c) { return WIDE[c]; }); }
-  var ONE = /\b1 (pallets|positions|trips|trucks|stops|bookings|orders|requests|tasks|items|lines|parties|pieces|legs|stations|docks|bills|charges|comments|replies|notes|times|changes|rows|shipments|files|reminders|messages|skids|packages|cartons|rests)\b/g;
+  var ONE = /\b1 (?:more )?(pallets|positions|trips|trucks|stops|bookings|orders|requests|tasks|items|lines|parties|pieces|legs|stations|docks|bills|charges|comments|replies|notes|times|changes|rows|shipments|files|reminders|messages|skids|packages|cartons|rests)\b/g;
   function tidy(s) {
     return s.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:!?)\]])/g, '$1').replace(/([(\[]) +/g, '$1')
       .replace(/\b([A-Za-z]+(?: [A-Za-z]+)?) \1\b/gi, '$1')                         // 司机 Driver: the same word in both languages
       .replace(/\/ (item|pallet)s\b/g, '/ $1')
       .replace(/\b(2 days ago|in 2 days) (morning|afternoon|evening)\b/gi, '$1, $2')
-      .replace(ONE, function (m, w) { return '1 ' + (w === 'parties' ? 'party' : w === 'replies' ? 'reply' : w.replace(/s$/, '')); });
+      .replace(/\b([Tt])oday (morning|afternoon|evening)\b/g, function (m, t, w) { return (t === 'T' ? 'This ' : 'this ') + w; })
+      .replace(ONE, function (m, w) { return m.slice(0, m.length - w.length) + (w === 'parties' ? 'party' : w === 'replies' ? 'reply' : w.replace(/s$/, '')); });
   }
 
   /* ------------------------------------------------ 2 and 4. cutting into pieces */

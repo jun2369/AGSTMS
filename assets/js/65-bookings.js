@@ -28,7 +28,7 @@
     var r = S.assignBooking(b.id, tripId);
     U.closeLayer(); TS.app.render();
     if (!r.ok) { U.toast(r.why, { tone: 'warn' }); return false; }
-    U.toast(b.id + ' 已加入 ' + tripId + '，还能放 ' + r.free + ' 板。',
+    U.toast('订单 ' + b.id + ' 已放上卡车 ' + tripId + '（' + E.codes(trip.stops).join(' → ') + '），还能放 ' + r.free + ' 板。',
       { btn: { label: '打开车次', act: 'go', data: { to: '#/trip/' + tripId } } });
     return true;
   };
@@ -38,7 +38,7 @@
     if (!trip || !S.can(role.id, 'apply', trip)) { TS.app.render(); U.toast('这趟车现在不能申请了。', { tone: 'warn' }); return null; }
     var q = S.submitRequest(tripId, S.bookingCargo(b));
     U.closeLayer(); TS.app.render();
-    U.handoff('已申请 ' + tripId + '，等 ' + TS.CO[trip.owner].name + ' 审批。', S.nextStep(trip), '#/trip/' + tripId + '?f=share');
+    U.handoff('订单 ' + b.id + ' 已申请搭卡车 ' + tripId + '（' + E.codes(trip.stops).join(' → ') + '），等 ' + TS.CO[trip.owner].name + ' 审批。', S.nextStep(trip), '#/trip/' + tripId + '?f=share');
     return q;
   };
   /* the same, through the page that shows the load diagram first */
@@ -63,7 +63,7 @@
     var t = m.trip, L = m.own ? null : E.LEVELS[m.level], why = m.own || m.level === 'ok' ? [] : m.ev.reasons.filter(function (r) { return r.lv === m.level; }).map(function (r) { return r.title; });
     why = why.filter(function (x, i) { return why.indexOf(x) === i; });
     return '<span class="sug ' + (m.own ? 'own' : m.level) + '">' + ic(m.own ? 'truck' : L.icon) + '<b>' + t.id + '</b><span>' + (m.own ? '自己的车' : TS.CO[t.owner].name + ' 的车') + '</span><span>' + E.dayName(E.tripDay(t)) + ' ' + E.hm(t.stops[0].arrive) + '</span><span class="lv">' +
-      (m.own ? '还能放 ' + m.lp.freeAll + ' 板' : L.label + (why.length ? '：' + why.join('、') : '')) + '</span></span>';
+      (m.own ? '还能放 ' + m.lp.free + ' 板' + (m.lp.reserve ? ' · 预留 ' + m.lp.reserve + ' 板' : '') : L.label + (why.length ? '：' + why.join('、') : '')) + '</span></span>';
   }
   /* one leg of a booking: the truck it rides and how far that truck takes it */
   function legLine(l, i, many) {

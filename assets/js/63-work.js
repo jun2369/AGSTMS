@@ -102,8 +102,13 @@
     if (role.kind !== 'wh') return '<div class="page">' + U.empty('wh', '这是仓库的页面', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
     function at(t) { var s = t.stops.filter(function (x) { return x.loc === wh; })[0]; return s ? s.arrive : 0; }
     var trips = S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).sort(function (a, b) { return at(a) - at(b); });
-    function openFor(t) { return S.tripTasks(t.id, role.id).some(function (k) { return k.status === 'open'; }); }
-    var live = trips.filter(function (t) { return t.status !== 'done' && openFor(t); }), soon = trips.filter(function (t) { return t.status !== 'done' && !openFor(t); }), done = trips.filter(function (t) { return t.status === 'done'; });
+    /* a truck is behind this dock when it has finished its run, or when the dock has done its part with it */
+    function part(t) {
+      var jobs = S.tripTasks(t.id, role.id).filter(function (k) { return /^wh_/.test(k.type); });
+      return t.status === 'done' || (jobs.length && jobs.every(function (k) { return k.status !== 'open'; })) ? 'done' : jobs.length ? 'live' : 'soon';
+    }
+    function those(p) { return trips.filter(function (t) { return part(t) === p; }); }
+    var live = those('live'), soon = those('soon'), done = those('done');
     return '<div class="page mid">' + head('今天的装卸', esc(E.locLabel(wh))) + (live.length ? live.map(function (t, i) { return job(t, role, i === 0); }).join('') : quiet('现在没有要装卸的车')) +
       (soon.length ? '<section class="block"><h2>之后的车</h2>' + soon.map(function (t) { return job(t, role); }).join('') + '</section>' : '') + doneList(done) + '</div>';
   };

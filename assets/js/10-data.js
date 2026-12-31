@@ -232,34 +232,28 @@
   TS.CW_DEPTS = ['TRK · Trucking', 'DOM · Domestic', 'FIA · Air Import'];
 
   /* Inbound Orders: what has come in and is not a booking yet. AGS reads them from the Tracking Sheet, SpeedX from its
-     own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet. */
+     own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet; {d0} = today's date.
+     The numbers are in the one series (see "numbers" in 30-store.js): the booking made from IB-5231 is B-5231. */
   TS.MSG_ROWS = [
-    { no: 'IB-5031', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to LAX, Alex, 4 skids / 1000 kgs, ready 1/1 Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
-    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
+    { no: 'IB-5231', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to STL, Alex, 4 skids / 1000 kgs, ready {d0} Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
+    { no: 'IB-5232', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
       en: 'SpeedX has 3 pallets tonight, from the ORD warehouse to a station. Can they ride a truck we already have?' }
   ];
   TS.TMS_ROWS = [
-    { no: 'IB-6013', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH', note: '可提货' },
-    { no: 'IB-6014', hub: 'ORD', ref: 'SPX-B88315', desc: '末端派送包裹', pallets: 4, weight: 3200, to: 'WH_SPX_LAX', note: '可提货' },
-    { no: 'IB-6021', hub: 'LAX', ref: 'SPX-B77126', desc: '末端派送包裹', pallets: 3, weight: 2300, to: 'WH_SPX_ORD', note: '可提货' },
-    { no: 'IB-6031', hub: 'JFK', ref: 'SPX-B66048', desc: '末端派送包裹', pallets: 2, weight: 1600, to: 'ST_PHL', note: '可提货' },
-    { no: 'IB-6041', hub: 'DFW', ref: 'SPX-B55017', desc: '末端派送包裹', pallets: 3, weight: 2500, to: 'ST_HOU', note: '可提货' },
-    { no: 'IB-6051', hub: 'ATL', ref: 'SPX-B44029', desc: '末端派送包裹', pallets: 2, weight: 1700, to: 'ST_CLT', note: '可提货' }
+    { no: 'IB-5233', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH' },
+    { no: 'IB-5234', hub: 'LAX', ref: 'SPX-B77126', desc: '末端派送包裹', pallets: 3, weight: 2300, to: 'ST_PHX' },
+    { no: 'IB-5235', hub: 'JFK', ref: 'SPX-B66048', desc: '末端派送包裹', pallets: 2, weight: 1600, to: 'ST_BOS' },
+    { no: 'IB-5236', hub: 'DFW', ref: 'SPX-B55017', desc: '末端派送包裹', pallets: 3, weight: 2500, to: 'ST_HOU' },
+    { no: 'IB-5237', hub: 'ATL', ref: 'SPX-B44029', desc: '末端派送包裹', pallets: 2, weight: 1700, to: 'ST_CLT' }
   ];
   /* Rows a real build would read from the Tracking Sheet (AGS side only). hub = the station whose sheet it is. */
   TS.SHEET_ROWS = [
-    { hub: 'ORD', ref: '176-48213419', desc: '电商小包', client: 'Brightway Electronics', pallets: 4, weight: 3400, to: 'ST_IND', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'ORD', ref: '297-66120537', desc: '服装', client: 'Maple Leaf Apparel', pallets: 3, weight: 2500, to: 'ST_CMH', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'ORD', ref: '784-30917808', desc: '家居用品', client: 'Harbor Home Goods', pallets: 6, weight: 5600, to: 'ST_DTW', tab: 'ORD AI', note: '已清关 · 可提货' },
-    { hub: 'ORD', ref: '160-55208247', desc: '3C 配件', client: 'Brightway Electronics', pallets: 4, weight: 3100, to: 'ST_STL', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'ORD', ref: '695-20418909', desc: '汽配', client: 'Lakeside Auto Parts', pallets: 5, weight: 5200, to: 'WH_AGS_LAX', tab: 'ORD AI', note: '待放行' },
-    { hub: 'ORD', ref: '112-73340088', desc: '电商小包', client: 'Sunrise Trading', pallets: 2, weight: 1700, to: 'WH_AGS_JFK', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'LAX', ref: '618-20977418', desc: '电商小包', client: 'Sunrise Trading', pallets: 4, weight: 2205, to: 'WH_AGS_ORD', tab: 'LAX Ocean', note: '已拆柜 · 可提货' },
-    { hub: 'LAX', ref: '618-20977429', desc: '家居用品', client: 'Harbor Home Goods', pallets: 6, weight: 5300, to: 'WH_AGS_ORD', tab: 'LAX Ocean', note: '已拆柜 · 可提货' },
-    { hub: 'LAX', ref: '988-51260237', desc: '3C 配件', client: 'Brightway Electronics', pallets: 3, weight: 2100, to: 'WH_AGS_DFW', tab: 'LAX Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'JFK', ref: '131-44820378', desc: '服装', client: 'Maple Leaf Apparel', pallets: 3, weight: 2400, to: 'ST_BOS', tab: 'JFK Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'DFW', ref: '235-70611849', desc: '汽配', client: 'Lakeside Auto Parts', pallets: 4, weight: 4100, to: 'ST_HOU', tab: 'DFW Air Shipment', note: '已清关 · 可提货' },
-    { hub: 'ATL', ref: '157-90254187', desc: '电商小包', client: 'Brightway Electronics', pallets: 3, weight: 2200, to: 'ST_BNA', tab: 'ATL Air Shipment', note: '已清关 · 可提货' }
+    { no: 'IB-5238', hub: 'ORD', ref: '297-66120537', desc: '服装', client: 'Maple Leaf Apparel', pallets: 2, weight: 1700, to: 'ST_CMH' },
+    { no: 'IB-5239', hub: 'ORD', ref: '784-30917808', desc: '家居用品', client: 'Harbor Home Goods', pallets: 6, weight: 5600, to: 'ST_DTW' },
+    { no: 'IB-5240', hub: 'LAX', ref: '988-51260237', desc: '3C 配件', client: 'Brightway Electronics', pallets: 3, weight: 2100, to: 'WH_AGS_DFW' },
+    { no: 'IB-5241', hub: 'JFK', ref: '131-44820378', desc: '服装', client: 'Maple Leaf Apparel', pallets: 3, weight: 2400, to: 'ST_BOS' },
+    { no: 'IB-5242', hub: 'DFW', ref: '235-70611849', desc: '汽配', client: 'Lakeside Auto Parts', pallets: 4, weight: 4100, to: 'ST_HOU' },
+    { no: 'IB-5243', hub: 'ATL', ref: '157-90254187', desc: '电商小包', client: 'Brightway Electronics', pallets: 3, weight: 2200, to: 'ST_BNA' }
   ];
-  TS.SHEET_ROWS.forEach(function (r, i) { r.no = 'IB-50' + (i + 10); r.hold = r.note === '待放行'; });
+  TS.LAST_NO = 5250;             // the numbers up to here are taken by the demo; new ones start after it
 })(typeof window !== 'undefined' ? window : globalThis);

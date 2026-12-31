@@ -49,11 +49,12 @@
   /* 2 inbound order */
   await step('read a message', async () => { await click('[data-act=ai-chip]', 0); scan('reading'); await sleep(700); find('[data-act=ai-save]'); });
   await step('clear', async () => { await click('[data-act=ai-clear]'); });
+  const num = (x) => x.replace(/^[A-Z]+-/, '');
+  await step('the message in the list keeps its number', async () => { const no = $$('.rows .row').filter((r) => r.querySelector('[data-act=ai-chip]'))[0].innerText.match(/IB-\d+/)[0]; await click('.rows [data-act=ai-chip]'); await sleep(700); scan('reading'); await click('[data-act=ai-pick][data-k=win][data-v=eve]'); await click('[data-act=ai-pick][data-k=settle][data-v=bill]'); ok($$('.cand').filter(vis).length, 'a truck for it'); await click('[data-act=ai-save]'); ok(S.booking('B-' + num(no)), 'B-' + num(no)); ok(document.body.innerText.indexOf(no) < 0 || !$$('.rows [data-act=ai-chip]').length, 'and has left the list'); });
   await step('read the second example', async () => { await click('[data-act=ai-chip]', 1); await sleep(700); find('.slots, .ai-out, .ai-res'); });
   await step('answer what is open', async () => { let n = 0; while (n++ < 6) { const q = $$('[data-act=ai-pick]').filter(vis)[0]; if (!q || q.classList.contains('on')) break; q.click(); await sleep(60); if ($$('[data-act=ai-save]').filter(vis).length && !$$('.ask, .slot.ask, .need').length) break; } find('[data-act=ai-save]'); });
   await step('make the booking', async () => { before = S.get().bookings.length; await click('[data-act=ai-save]'); ok(S.get().bookings.length === before + 1, 'one booking more'); });
-  await step('convert one row', async () => { before = S.get().bookings.length; await click('[data-act=ib-convert]'); ok(S.get().bookings.length === before + 1, 'one booking more'); });
-  await step('convert the rest', async () => { before = S.get().bookings.length; await click('[data-act=ib-all]'); ok(S.get().bookings.length > before, 'more bookings'); });
+  await step('convert all', async () => { const nos = $$('[data-act=ib-convert]').map((b) => b.getAttribute('data-no')); ok(nos.length === 2, 'two rows'); await click('[data-act=ib-all]'); ok(nos.every((n) => S.booking('B-' + num(n))), 'each keeps its number'); });
   await step('empty message', async () => { await click('[data-act=ai-run]'); });
   await step('manual booking', async () => { await click('[data-act=bk-new]'); scan('booking dialog'); });
   await step('manual booking without a destination', async () => { await click('[data-act=bk-save]'); });
@@ -77,7 +78,7 @@
   await step('close the list', async () => { await click('.modal [data-act=layer-close]'); });
   await step('freight by hand', async () => { await click('[data-act=form-line][data-op=add]'); const i = TS.V.form.cargo.length - 1; await set('f-cargo-' + i + '-to', 'ST_IND'); await set('f-cargo-' + i + '-pallets', 6); await click('[data-act=form-line][data-op=add]'); await set('f-cargo-' + (i + 1) + '-to', 'ST_STL'); });
   await step('3D in the form', async () => { await click('[data-act=view3d][data-v="1"]'); scan('3d'); await click('[data-act=view3d][data-v="0"]'); });
-  await step('save and publish', async () => { await click('[data-act=form-save][data-mode=publish]'); trip = here().match(/T-\d+/)[0]; ok(document.getElementById('pb-trip').value === trip, 'publish dialog'); });
+  await step('save and publish', async () => { await click('[data-act=form-save][data-mode=publish]'); trip = here().match(/T-[\d-]+/)[0]; ok(num(S.trip(trip).cargo[0].booking) === num(trip), 'the truck has the number of its first booking'); ok(document.getElementById('pb-trip').value === trip, 'publish dialog'); });
   await step('publish', async () => { await click('[data-act=publish-do]'); ok(S.trip(trip).status === 'open', 'open now'); });
   await step('see it as SpeedX and back', async () => { await click('.next [data-act=seat][data-role=spx_ops]'); ok(S.role().id === 'spx_ops' && here() === '#/trip/' + trip, 'their page of the same trip'); scan('as SpeedX'); ok(!/\$1,180/.test(document.body.innerText), 'no AGS cost'); await click('.toast [data-act=seat]'); ok(S.role().id === 'ags_ops' && S.branch() === 'ORD' && here() === '#/trip/' + trip, 'back where it was'); });
   await step('trip menu', async () => { await click('[data-act=trip-menu]'); scan('menu'); TS.U.closeLayer(); });
@@ -107,11 +108,11 @@
   await step('reply', async () => { await click('[data-act=cm-reply]'); const i = $$('[data-enter=cm-send]').filter(vis)[0]; i.value = 'OK'; const b = i.parentElement.querySelector('[data-act=cm-send]'); b.click(); await sleep(30); });
   await step('resolve', async () => { await click('[data-act=cm-resolve]'); });
   await step('the table of runs', async () => {
-    await signIn('DRV'); const n = () => $$('.run-t .run').length, more = () => $$('.run-more').length, all = n(); ok(all >= 3 && !more(), 'a line for each run, nothing open');
+    await signIn('DRV'); const n = () => $$('.run-t .run').length, more = () => $$('.run-more').length, all = n(); ok(all >= 2 && !more(), 'a line for each run, nothing open');
     await click('.run-t .run .c-lane'); ok(more() === 1 && $$('.run-more .stops').length === 1, 'a click on the line opens it'); scan('a run open');
     await click('.run-t .run .c-x button', 1); ok(more() === 1 && $$('.run-t .run')[1].classList.contains('on'), 'the next one opens instead');
     await click('.run-t .run .c-x button', 1); ok(!more(), 'and closes');
-    await click('[data-act=run-set][data-v=road]'); ok(n() > 0 && n() < all, 'only those on the road'); await click('[data-act=run-set][data-v=done]'); ok(n() > 1, 'the finished ones'); scan('runs done');
+    await click('[data-act=run-set][data-v=road]'); ok(n() > 0 && n() < all, 'only those on the road'); await click('[data-act=run-set][data-v=done]'); ok(n() === 1 && more() === 1, 'the finished one, shown open'); scan('runs done');
     await click('[data-act=run-set][data-v=""]'); const s = find('.toolbar select'); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(30); ok(n() > 0 && n() < all, 'one driver'); scan('one driver');
   });
   /* 7 docks and driver, until everything is delivered */
@@ -137,8 +138,8 @@
   }
   await step('confirm if needed', async () => { await signIn('AGS', 'ops', 'ORD'); const t = S.trip(trip); if (t.status === 'open') { await go('#/trip/' + trip); await click('[data-act=trip-menu]'); await click('[data-act=confirm-trip]'); } ok(/confirmed|loading|staging/.test(S.trip(trip).status), 'status ' + S.trip(trip).status); });
   await step('docks and driver', async () => { await whole(trip); ok(S.trip(trip).status === 'done', 'done'); });
-  /* the seeded truck from LAX unloads at two warehouses, so the driver has to wait for a dock */
-  await step('a truck that unloads at warehouses', async () => { await whole('T-2014'); ok(S.trip('T-2014').status === 'done', 'done'); });
+  /* the truck from LAX unloads at a warehouse, so the driver has to wait for the dock */
+  await step('a truck that unloads at a warehouse', async () => { const id = S.get().demo.lax; await signIn('AGS', 'ops', 'LAX'); await go('#/trip/' + id); await click('[data-act=trip-menu]'); await click('[data-act=confirm-trip]'); await whole(id); ok(S.trip(id).status === 'done', 'done'); });
   /* 8 money */
   await step('issue the bill', async () => { await signIn('AGS', 'fin'); await click('[data-act=bill-issue], .row a[href*="f=money"], .row [data-act=go]'); if (!S.bill(trip).no) { await go('#/trip/' + trip + '?f=money'); await click('[data-act=bill-issue]'); } ok(S.bill(trip).no, 'bill number'); });
   await step('SpeedX confirms', async () => { await signIn('SPX', 'ops', 'ORD'); await go('#/trip/' + trip + '?f=money'); scan('spx money'); await click('[data-act=bill-confirm]'); ok(S.bill(trip).status === 'confirmed', 'confirmed'); });

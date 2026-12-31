@@ -14,14 +14,14 @@
   var S = TS.S = {};
   var st = null;
   var ctx = null;              // set while the seed replays history: { role, branch, at }
-  var VERSION = 10;
+  var VERSION = 11;
   var CLOCK_CAP = TS.CFG.demoNow + 75;
 
   /* ------------------------------------------------------------ plumbing */
   S.blank = function () {
     return {
       v: VERSION, role: 'ags_ops', branch: 'ORD', clock: TS.CFG.demoNow, welcomed: false,
-      seq: { AGS: 1046, SPX: 2019, req: 297, task: 0, act: 0, note: 0, inv: 0, cw: 941100, consol: 30410, exc: 0, bk: 5200, cm: 0 },
+      seq: { bk: 5200, task: 0, act: 0, note: 0, cw: 941100, consol: 30410, exc: 0, cm: 0 },
       trips: [], bookings: [], requests: [], tasks: [], activity: [], notes: [],
       billing: { rule: { mode: 'per_pallet', perPallet: 45, perPalletMile: 0.22, extraStop: 35, basis: 'actual' }, bills: {} }
     };
@@ -204,7 +204,7 @@
       if (trip.owner === r.co) return true;
       if (trip.cargo.some(function (c) { return c.owner === r.co; })) return true;
       if (st.requests.some(function (q) { return q.trip === trip.id && q.from === r.co; })) return true;
-      return trip.status === 'open' && !!(trip.share && trip.share.open);
+      return r.kind === 'ops' && trip.status === 'open' && !!(trip.share && trip.share.open);
     }
     if (r.kind === 'wh') {
       if (!trip.stops.some(function (s) { return s.loc === r.wh; })) return false;
@@ -312,6 +312,19 @@
     return false;
   };
 
+  /* ------------------------------------------------------------- numbers */
+  /* One serial number follows a piece of freight all the way; only the letters in front change, and say what one is
+     looking at: IB-5257 came in, B-5257 is its booking, R-5257 the request for a ride, T-5257 the truck started for it,
+     TSB-5257 that truck's bill. A truck takes the number of the first booking on it, and every other booking on it keeps
+     its own. A number never changes afterwards. */
+  function serialOf(id) { return String(id || '').replace(/^[A-Z]+-/, ''); }
+  function numbered(letters, serial, list) {
+    var id = letters + '-' + serial, n = 1;
+    function used(x) { return x.id === id; }
+    while (list.some(used)) id = letters + '-' + serial + '-' + (++n);       // a second truck or request for the same booking
+    return id;
+  }
+
   /* ----------------------------------------------------- trips: plan, share */
   /* d.stops: every step in order [{ loc, kind: pickup | drop | via }]; or the short form d.origin + d.dests */
   function buildStops(d) {
@@ -335,16 +348,17 @@
   }
 
   S.createTrip = act(function (d, mode) {
-    var at = stamp(null), stops = buildStops(d);
+    var at = stamp(null), stops = buildStops(d), cargo = buildCargo(d, stops);
+    var first = cargo.filter(function (c) { return c.booking && S.booking(c.booking); })[0], fresh = first || d.id ? null : ++st.seq.bk;
     var trip = {
-      id: d.id || ('T-' + (++st.seq[d.owner])), owner: d.owner, branch: hub(stops[0].loc), status: mode === 'draft' ? 'draft' : 'ready',
+      id: d.id || numbered('T', first ? serialOf(first.booking) : fresh, st.trips), owner: d.owner, branch: hub(stops[0].loc), status: mode === 'draft' ? 'draft' : 'ready',
       vehicle: d.vehicle || '53', carrier: d.carrier || '', driver: d.driver || '', truckNo: d.truckNo || '', lead: d.lead || me().person,
-      stops: stops, cargo: buildCargo(d, stops), manualOrder: !!d.manualOrder, layout: d.layout || null,
+      stops: stops, cargo: cargo, manualOrder: !!d.manualOrder, layout: d.layout || null,
       share: { open: false, positions: 0, reserve: 0, deadline: null, note: '', allowPickup: true, allowDrop: false },
       cost: { linehaul: Number(d.linehaul) || 0, note: d.payNote || '' }, delayMin: 0, exceptions: [], comments: [], exec: { i: 0, phase: 'enroute' }, cw: null, createdAt: at, lastAt: at
     };
     st.trips.push(trip);
-    bookLines(trip, at);
+    bookLines(trip, at, fresh);
     var lp = E.loadPlan(trip);
     log(trip, at, 'act', mode === 'draft' ? '创建车次，保存为草稿' : '创建车次并录入货物：' + sum(trip.cargo, function (c) { return c.pallets; }) + ' 板，预计还能放 ' + lp.free + ' 板', 'ops');
     planTask(trip, mode, at);
@@ -356,7 +370,8 @@
     trip.vehicle = d.vehicle; trip.carrier = d.carrier || ''; trip.driver = d.driver || ''; trip.truckNo = d.truckNo || ''; trip.lead = d.lead || trip.lead;
     trip.stops = buildStops(d); trip.branch = hub(trip.stops[0].loc); trip.cargo = buildCargo(d, trip.stops); trip.manualOrder = !!d.manualOrder; trip.layout = d.layout || null;
     trip.cost.linehaul = Number(d.linehaul) || 0; trip.cost.note = d.payNote || '';
-    bookLines(trip, at);
+    var own = serialOf(trip.id);
+    bookLines(trip, at, /^\d+$/.test(own) && !S.booking('B-' + own) ? own : null);       // a truck that was entered empty: its first freight takes its number
     trip.status = mode === 'draft' ? 'draft' : 'ready';
     log(trip, at, 'act', mode === 'draft' ? '更新车次信息（仍为草稿）' : '完成车次录入：' + sum(trip.cargo, function (c) { return c.pallets; }) + ' 板，预计还能放 ' + E.loadPlan(trip).free + ' 板', 'ops');
     planTask(trip, mode, at);
@@ -456,7 +471,7 @@
     if (cc.day == null) cc.day = E.tripDay(trip);
     if (cc.booking && S.booking(cc.booking)) syncFromRequest(S.booking(cc.booking), cc);
     else cc.booking = newBooking(Object.assign({ owner: m.co }, cc), 'manual', '', at).id;
-    var q = { id: 'R-' + (++st.seq.req), trip: tripId, from: m.co, branch: m.branch, by: m.person, status: 'pending', cargo: cc, at: at, decidedAt: null, note: '', history: [] };
+    var q = { id: numbered('R', serialOf(cc.booking), st.requests), trip: tripId, from: m.co, branch: m.branch, by: m.person, status: 'pending', cargo: cc, at: at, decidedAt: null, note: '', history: [] };
     var ev = E.evaluate(trip, S.reqInput(q), { now: at });
     q.level = ev.level; q.summary = ev.summary;
     q.history.push({ at: at, by: m.person, role: m.id, action: 'submit', note: q.cargo.note });
@@ -538,9 +553,9 @@
      owns the freight: the other company only ever sees the line on the truck. */
   var BK_FIELDS = ['ref', 'desc', 'client', 'contact', 'pallets', 'stackable', 'ptype', 'h', 'weight', 'from', 'to', 'readyAt', 'dueBy', 'win', 'fragile', 'settle', 'quote', 'bill', 'note', 'day'];
   function syncBooking(b, c) { BK_FIELDS.forEach(function (k) { if (c[k] !== undefined) b[k] = c[k]; }); b.branch = hub(b.from); }
-  function newBooking(d, src, raw, at) {
+  function newBooking(d, src, raw, at, serial) {
     var c = cleanCargo(d);
-    var b = { id: 'B-' + (++st.seq.bk), co: d.owner || me().co, branch: hub(c.from), by: me().person, at: at, src: src || 'manual', raw: raw || '', canceled: false };
+    var b = { id: 'B-' + (serial || ++st.seq.bk), co: d.owner || me().co, branch: hub(c.from), by: me().person, at: at, src: src || 'manual', raw: raw || '', canceled: false };
     syncBooking(b, c);
     st.bookings.push(b);
     return b;
@@ -557,10 +572,10 @@
     syncBooking(b, part);
   }
   /* every line on a trip is a booking: lines typed straight into a trip get one, lines picked from the pool keep theirs */
-  function bookLines(trip, at) {
+  function bookLines(trip, at, serial) {
     trip.cargo.forEach(function (c) {
       var b = c.booking && S.booking(c.booking);
-      if (!b) { c.booking = newBooking(Object.assign({}, c, { day: E.tripDay(trip) }), c.sheet ? 'sheet' : 'trip', '', at).id; return; }
+      if (!b) { c.booking = newBooking(Object.assign({}, c, { day: E.tripDay(trip) }), c.sheet ? 'sheet' : 'trip', '', at, serial).id; serial = null; return; }
       var patch = { ref: c.ref, desc: c.desc, client: c.client, pallets: c.pallets, stackable: c.stackable, ptype: c.ptype, h: c.h, weight: c.weight };
       /* a booking that rides more than one truck keeps its own origin and destination: this line is one leg of it */
       if (!S.bookingLinks(b).some(function (l) { return l.trip !== trip; })) { patch.from = c.from; patch.to = c.to; patch.bill = c.bill; }
@@ -642,7 +657,10 @@
     return E.match(S.visibleTrips(roleId || TS.opsRole(b.co), hub(req.from)), req, { now: st.clock });
   };
   S.createBooking = act(function (d, opt) {
-    return newBooking(Object.assign({ owner: me().co }, d), (opt && opt.src) || 'manual', (opt && opt.raw) || '', stamp(null));
+    var o = opt || {}, serial = o.inb && !S.booking('B-' + serialOf(o.inb)) ? serialOf(o.inb) : null;          // made from an inbound order: it keeps that number
+    var b = newBooking(Object.assign({ owner: me().co }, d), o.src || 'manual', o.raw || '', stamp(null), serial);
+    if (o.inb) b.inb = o.inb;
+    return b;
   });
   S.updateBooking = act(function (id, patch) { var b = S.booking(id); syncBooking(b, cleanCargo(Object.assign({}, b, patch))); return b; });
   S.cancelBooking = act(function (id) { S.booking(id).canceled = true; });
@@ -883,7 +901,7 @@
      pays the trucking company its share directly, and the statement only records the split. */
   S.issueBill = act(function (tripId) {
     var trip = S.trip(tripId), fee = S.fee(trip), at = stamp(trip), prev = st.billing.bills[tripId];
-    var b = st.billing.bills[tripId] = { status: 'issued', no: 'TSB-' + ('000' + (++st.seq.inv)).slice(-4), amount: fee.amount, formula: fee.formula, pallets: fee.pallets,
+    var b = st.billing.bills[tripId] = { status: 'issued', no: 'TSB-' + serialOf(tripId), amount: fee.amount, formula: fee.formula, pallets: fee.pallets,
                                          payee: fee.payee, payer: fee.rider, mode: fee.settle, carrier: fee.carrier, issuedAt: at, issuedBy: me().person, notes: (prev && prev.notes) || [] };
     closeTasks(trip, ofType('issue_bill'), at);
     addTask(trip, 'confirm_bill', finSeat(trip, b.payer), '确认账单 ' + b.no + '：' + E.usd(b.amount), at + 24 * 60, {}, at);

@@ -211,22 +211,21 @@
 
   /* ----------------------------------------------------------- demo guide */
   P.guide = function () {
-    var erp = TS.CFG.erp;
+    var erp = TS.CFG.erp, d = S.get().demo || {}, main = d.main, done = d.done;
     function go(label, role, branch, to, cls) { return U.btn(label, 'seat', { role: role, branch: branch || '', to: to || '' }, 'small ' + (cls || ''), 'play'); }
     function list(steps, cls) { return '<ol class="gsteps ' + cls + '">' + steps.map(function (s) { return '<li><b>' + s[0] + '</b><div class="a">' + s[1] + '</div></li>'; }).join('') + '</ol>'; }
     return '<div class="drawer-h"><h2>演示引导</h2><button type="button" class="hbtn x" data-act="layer-close" aria-label="关闭">' + ic('x') + '</button></div><div class="drawer-b">' + list([
-      ['AGS 发起车次，发布空位', go('看 T-1042', 'ags_ops', 'ORD', '#/trip/T-1042', 'primary') + go('发起车次', 'ags_ops', 'ORD', '#/new')],
-      ['SpeedX 看到这趟车', go('以 SpeedX 运营查看', 'spx_ops', 'ORD', '#/trip/T-1042', 'primary')],
+      ['AGS 发起车次，发布空位', go('看 ' + main, 'ags_ops', 'ORD', '#/trip/' + main, 'primary') + go('发起车次', 'ags_ops', 'ORD', '#/new')],
+      ['SpeedX 看到这趟车', go('以 SpeedX 运营查看', 'spx_ops', 'ORD', '#/trip/' + main, 'primary')],
       ['SpeedX 申请放 3 板', go('Inbound Order', 'spx_ops', 'ORD', '#/inbound', 'primary') + go('配车', 'spx_ops', 'ORD', '#/plan')],
       ['AGS 接受，仓库和司机收到任务', go('AGS 审批', 'ags_ops', 'ORD', '#/plan?f=req', 'primary') + go('AGS 仓库', 'ags_wh', 'ORD', '#/warehouse') + go('SpeedX 仓库', 'spx_wh', 'ORD', '#/warehouse') + go('司机', 'driver', '', '#/driver')],
       ['反过来：AGS 搭 SpeedX 的车', go('AGS 配车', 'ags_ops', 'ORD', '#/plan', 'primary') + go('SpeedX 审批', 'spx_ops', 'ORD', '#/plan?f=req')],
       ['费用：两家各看各的', go('AGS 财务', 'ags_fin', '', '#/billing', 'primary') + go('SpeedX 运营', 'spx_ops', 'ORD', '#/billing')]
     ], 'big') + '<h4 class="sect">还可以看</h4>' + list([
-      ['装载图：拖动、转向、撤销', go('T-1042', 'ags_ops', 'ORD', '#/trip/T-1042')],
-      ['成本分摊到每票货', go('T-1035', 'ags_fin', '', '#/alloc/T-1035')],
-      ['Push to ' + erp, go('T-1035', 'ags_fin', '', '#/cw/T-1035')],
-      ['一票货分两段走', go('订单 618-20977397', 'ags_ops', 'ORD', '#/bookings')],
-      ['每一站留言和回复', go('T-1042 路线', 'ags_wh', 'ORD', '#/trip/T-1042?f=route')],
+      ['装载图：拖动、转向、撤销', go(main, 'ags_ops', 'ORD', '#/trip/' + main)],
+      ['成本分摊到每票货', go(done, 'ags_fin', '', '#/alloc/' + done)],
+      ['Push to ' + erp, go(done, 'ags_fin', '', '#/cw/' + done)],
+      ['每一站留言和回复', go(main + ' 路线', 'ags_wh', 'ORD', '#/trip/' + main + '?f=route')],
       ['其他站点：LAX', go('AGS 运营 · LAX', 'ags_ops', 'LAX', '#/home')]
     ], 'plain') + '<details class="more-d"><summary>数据结构</summary>' + P.modelCard() + '</details></div>';
   };

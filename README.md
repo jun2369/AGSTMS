@@ -35,7 +35,7 @@
 4. **切到 SpeedX 运营**：只看到 AGS 已发布的车和空位，看不到 AGS 的客户、报价和成本。申请放 3 板货，看「可申请 / 需要人工确认 / 明显不匹配」和装载图，提交申请。
 5. **切回 AGS 运营**：在「配车 → 搭车申请」里接受。两家仓库各自收到备货、装车任务，司机收到行程。
 6. **车次页**：分成 总览、路线、货物、搭车、费用、沟通 六个标签。每一站都能留言和回复。
-7. **反过来**：AGS 搭 SpeedX 的 T-2017，流程一样，换 SpeedX 审批。
+7. **反过来**：AGS 搭 SpeedX 去 STL 的车，流程一样，换 SpeedX 审批。
 8. **结算**：搭车费两家对账（BILL / PAY trucker 分开）；成本分摊按「车 → 货物行 → Booking」；Push to CargoWise 按 Consol / Shipment / Leg 填好后一键推送。
 9. **切换角色验证权限**：AGS 财务、SpeedX 运营、仓库分别打开同一趟车，看到的内容不同。
 
@@ -121,7 +121,7 @@ tests/                  自动检查
 
 ```
 node tests/run.js           计算规则和流程（52 项）
-node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（14 项）
+node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（18 项）
 node tests/server.test.js   本地服务和 Key 的处理（8 项）
 node tools/i18n-scan.js     有没有漏掉英文的文字
 node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（92 步）；en 是英文，后面加 412 是手机宽度

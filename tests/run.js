@@ -5,6 +5,7 @@ const path = require('path');
 const assert = require('assert');
 const js = (f) => require(path.join(__dirname, '..', 'assets', 'js', f));
 ['10-data.js', '20-engine.js', '30-store.js', '40-seed.js'].forEach(js);
+require('./full-seed.js');
 
 const TS = globalThis.TS, E = TS.E, S = TS.S;
 let passed = 0;
@@ -14,7 +15,7 @@ function ok(name, fn) {
 }
 const verbose = process.argv.includes('-v');
 
-S.set(TS.seed());
+S.set(TS.fullSeed());
 const st = S.get();
 /* sit in a seat: a role at a station (ORD unless said otherwise) */
 const role = (id, branch) => { st.role = id; st.branch = branch || 'ORD'; };
@@ -406,7 +407,7 @@ ok('a trip can be entered step by step, and its home station is where it starts'
   const t = S.createTrip({ owner: 'AGS', startAt: E.at(1, 9, 0), vehicle: '26',
     stops: [{ loc: 'WH_AGS_JFK', kind: 'pickup' }, { loc: 'WH_SPX_JFK', kind: 'pickup' }, { loc: 'ST_PHL', kind: 'drop' }, { loc: 'ST_BOS', kind: 'drop' }],
     cargo: [{ ref: 'X', pallets: 3, to: 'ST_PHL' }, { ref: 'Y', pallets: 2, from: 'WH_SPX_JFK', to: 'ST_BOS' }] }, 'ready');
-  assert.strictEqual(t.id, 'T-1050'); assert.strictEqual(t.branch, 'JFK'); assert.strictEqual(t.cargo[1].from, 'WH_SPX_JFK');
+  assert.strictEqual(t.id.slice(2), t.cargo[0].booking.slice(2), 'the truck has the number of its first booking'); assert.strictEqual(t.branch, 'JFK'); assert.strictEqual(t.cargo[1].from, 'WH_SPX_JFK');
   assert.strictEqual(S.nextStep(t).branch, 'JFK'); assert.ok(S.tasksFor('ags_ops', 'open', 'JFK').some((k) => k.trip === t.id));
   assert.ok(!S.tasksFor('ags_ops', 'open', 'ORD').some((k) => k.trip === t.id));
 });

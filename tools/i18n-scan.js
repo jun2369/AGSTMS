@@ -15,6 +15,7 @@ const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '45-i1
 /* just enough of a page for the dialogs: what they write into #layer is what we read */
 const layer = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
 FILES.forEach((f) => require(path.join(DIR, f + '.js')));
+require('../tests/full-seed.js');
 const TS = globalThis.TS, S = TS.S, P = TS.P, U = TS.U, V = TS.V, A = TS.A, E = TS.E, I = TS.I18N;
 I.misses = {};
 const seen = new Set();
@@ -69,8 +70,10 @@ function sweep(tag) {
 function el(d) { return { getAttribute: (k) => (d[k.replace(/^data-/, '')] != null ? String(d[k.replace(/^data-/, '')]) : null), hasAttribute: (k) => d[k.replace(/^data-/, '')] != null, value: d.value || '', checked: !!d.checked, id: d.id || '' }; }
 function tryAct(name, d, tag) { where = tag || name; try { if (A[name]) A[name](el(d || {}), { type: 'click' }); } catch (e) { /* needs a real page: the browser scan covers it */ } }
 
-S.set(TS.seed());
+S.set(TS.seed());                      // what people see when they open the demo
 html(P.guide(), 'guide');
+sweep('demo');
+S.set(TS.fullSeed());                  // and the long list, for every situation
 ['AGS', 'SPX', 'DRV'].forEach((co) => ['ops', 'wh', 'fin'].forEach((kind) => { if (co !== 'AGS' && kind === 'fin') return; V.login = { co, kind, branch: 'ORD' }; html(P.login(), 'login'); })); V.login = null;
 sweep('start');
 /* the same pages with other tabs and filters */

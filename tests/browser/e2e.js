@@ -29,8 +29,8 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   if (!res.exceptionDetails) {
     await send('Page.navigate', { url: 'about:blank' }); await sleep(150); await send('Page.navigate', { url: pathToFileURL(page).href }); await sleep(700);
     again.push(['opened again: sign-in first', await say('TS.app.route()') === '#/login']);
-    await say('document.querySelector("[data-act=login-do]").click()'); await say('TS.app.go("#/trip/T-1042")'); await send('Page.reload'); await sleep(700);
-    again.push(['a refresh stays on the page', await say('TS.app.route()') === '#/trip/T-1042']);
+    await say('document.querySelector("[data-act=login-do]").click()'); await say('TS.app.go("#/trip/"+TS.S.get().demo.main)'); await send('Page.reload'); await sleep(700);
+    again.push(['a refresh stays on the page', await say('TS.app.route()==="#/trip/"+TS.S.get().demo.main') === true]);
     const shown = 'TS.I18N.lang + " " + document.documentElement.lang + " " + /[\u3400-\u9fff]/.test(document.querySelector("h1").innerText + document.title)';
     await say('localStorage.clear()'); await send('Page.navigate', { url: 'about:blank' }); await sleep(150); await send('Page.navigate', { url: pathToFileURL(page).href }); await sleep(700);
     again.push(['the first time it opens in English', await say(shown) === 'en en false']);

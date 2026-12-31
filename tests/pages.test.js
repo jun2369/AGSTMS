@@ -7,6 +7,7 @@ const path = require('path');
 
 const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '50-ui', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
 FILES.forEach(f => require(path.join(__dirname, '..', 'assets', 'js', f + '.js')));
+require('./full-seed.js');
 const TS = globalThis.TS, S = TS.S, P = TS.P, E = TS.E;
 
 let passed = 0;
@@ -14,7 +15,8 @@ function ok(name, fn) {
   try { fn(); passed++; console.log('  ok  ' + name); }
   catch (e) { console.log('  FAIL  ' + name + '\n        ' + (e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n        ') : e)); process.exitCode = 1; }
 }
-function fresh() { S.set(TS.seed()); }
+function fresh() { S.set(TS.fullSeed()); }          // the long list; small() is what people see when they open the demo
+function small() { S.set(TS.seed()); }
 function seats() {
   const out = [];
   TS.ROLE_ORDER.forEach(id => {
@@ -35,8 +37,8 @@ function routes() {
 }
 function text(html) { return html.replace(/<[^>]*>/g, ' '); }
 
-ok('every page renders for every seat at every station', () => {
-  fresh();
+[['the demo', small], ['the long list', fresh]].forEach(([what, start]) => ok('every page renders for every seat at every station: ' + what, () => {
+  start();
   let n = 0;
   seats().forEach(([id, b]) => {
     sit(id, b);
@@ -56,6 +58,77 @@ ok('every page renders for every seat at every station', () => {
   assert.ok(P.guide().length > 500);
   assert.ok(P.page('#/nowhere') === null);
   console.log('        ' + n + ' pages');
+}));
+
+/* what a press on a button does, without a page around it */
+function press(name, attrs) {
+  const app = TS.app, U = TS.U, was = { toast: U.toast, handoff: U.handoff, closeLayer: U.closeLayer }, said = [];
+  TS.app = Object.assign({}, app, { render() {}, go() {} }); U.toast = t => { said.push(t); }; U.handoff = t => { said.push(t); }; U.closeLayer = () => {};
+  const doc = globalThis.document; globalThis.document = { getElementById: () => null };
+  try { TS.A[name]({ getAttribute: k => (attrs && attrs[k] != null ? attrs[k] : null) }); } finally { TS.app = app; Object.assign(U, was); globalThis.document = doc; }
+  return said.join(' | ');
+}
+ok('one number from the inbound order to the bill: only the letters change', () => {
+  small(); sit('ags_ops', 'ORD');
+  const d = S.get().demo, no = x => x.replace(/^[A-Z]+-/, ''), ids = () => S.get().trips.map(t => t.id + '/' + t.cargo.map(c => c.booking).join());
+  /* in: IB -> B */
+  const rows = P.inboundRows(S.role()), sheet = rows.filter(r => r.src === 'sheet');
+  assert.ok(sheet.length > 1 && rows[0].src === 'ai');
+  assert.ok(press('ib-convert', { 'data-no': sheet[0].no }).indexOf('B-' + no(sheet[0].no)) > 0);
+  assert.strictEqual(S.booking('B-' + no(sheet[0].no)).ref, sheet[0].ref);
+  press('ib-all'); assert.ok(sheet.every(r => S.booking('B-' + no(r.no))), 'all at once too');
+  /* a message of the list, read and turned into a booking */
+  TS.V.ai = { text: rows[0].raw, busy: false, res: { p: E.parse(rows[0].raw, { co: 'AGS', branch: 'ORD' }) }, pick: { win: 'eve', settle: 'bill' }, bk: null, inb: rows[0].no };
+  press('ai-save'); assert.ok(S.booking('B-' + no(rows[0].no)), 'the message too'); assert.strictEqual(P.inboundRows(S.role()).length, 0);
+  /* onto a truck that is there already: neither number changes, and the message names both */
+  const before = ids(), b = P.todoBookings(S.role()).map(x => x.b).filter(x => x.to === 'ST_IND')[0], said = press('bk-assign', { 'data-bk': b.id, 'data-trip': d.main });
+  assert.ok(said.indexOf('订单 ' + b.id) === 0 && said.indexOf('卡车 ' + d.main) > 0, said);
+  assert.deepStrictEqual(ids().filter(x => before.indexOf(x) < 0), [d.main + '/' + S.trip(d.main).cargo.map(c => c.booking).join()]);
+  assert.strictEqual(S.trip(d.main).cargo.slice(-1)[0].booking, b.id);
+  /* a request, and a second one for the same booking */
+  const c = P.todoBookings(S.role()).map(x => x.b).filter(x => x.to === 'ST_STL')[0];
+  assert.ok(press('bk-quick', { 'data-bk': c.id, 'data-trip': d.back }).indexOf('订单 ' + c.id) === 0);
+  let q = S.activeReq(d.back); assert.strictEqual(q.id, 'R-' + no(c.id));
+  S.withdrawRequest(q.id); press('bk-quick', { 'data-bk': c.id, 'data-trip': d.back });
+  assert.strictEqual(S.activeReq(d.back).id, 'R-' + no(c.id) + '-2');
+  /* a truck started for a booking, a truck with freight typed in, an empty truck filled later */
+  const plan = (o) => Object.assign({ owner: 'AGS', origin: 'WH_AGS_ORD', startAt: E.at(1, 18, 0), dests: ['ST_IND'], vehicle: '53' }, o);
+  const x = S.createBooking({ pallets: 2, from: 'WH_AGS_ORD', to: 'ST_IND', day: 1 }), y = S.createBooking({ pallets: 1, from: 'WH_AGS_ORD', to: 'ST_IND', day: 1 });
+  const line = z => ({ booking: z.id, pallets: z.pallets, to: 'ST_IND' });
+  const own = S.createTrip(plan({ cargo: [line(x), line(y)] }), 'ready');
+  assert.strictEqual(own.id, 'T-' + no(x.id)); assert.deepStrictEqual(own.cargo.map(l => l.booking), [x.id, y.id], 'the others keep their number');
+  assert.strictEqual(S.createTrip(plan({ cargo: [line(x)] }), 'ready').id, 'T-' + no(x.id) + '-2', 'a second truck for the same booking');
+  const typed = S.createTrip(plan({ cargo: [{ pallets: 3, to: 'ST_IND' }, { pallets: 2, to: 'ST_IND' }] }), 'ready');
+  assert.strictEqual(typed.cargo[0].booking, 'B-' + no(typed.id)); assert.notStrictEqual(typed.cargo[1].booking, typed.cargo[0].booking);
+  const empty = S.createTrip(plan({ cargo: [] }), 'draft'); S.createBooking({ pallets: 1, from: 'WH_AGS_ORD', to: 'ST_STL', day: 1 });
+  S.updateTrip(empty.id, plan({ cargo: [{ pallets: 3, to: 'ST_IND' }] }), 'ready'); assert.strictEqual(S.trip(empty.id).cargo[0].booking, 'B-' + no(empty.id));
+  /* the bill, and nothing twice */
+  assert.strictEqual(S.bill(d.done).no, 'TSB-' + no(d.done));
+  ['trips', 'bookings', 'requests'].forEach(k => { const l = S.get()[k].map(i => i.id); assert.strictEqual(new Set(l).size, l.length, k); });
+});
+
+ok('the numbers of the demo do not clash, and new ones come after them', () => {
+  small();
+  const n = x => Number(x.replace(/^[A-Z]+-/, '')), inb = TS.MSG_ROWS.concat(TS.TMS_ROWS, TS.SHEET_ROWS).map(r => n(r.no)), used = S.get().bookings.map(b => n(b.id));
+  assert.strictEqual(new Set(inb.concat(used)).size, inb.length + used.length); assert.ok(Math.max(...inb, ...used) <= TS.LAST_NO);
+  sit('ags_ops', 'ORD'); assert.strictEqual(n(S.createBooking({ pallets: 1, from: 'WH_AGS_ORD', to: 'ST_IND', day: 0 }).id), TS.LAST_NO + 1);
+});
+
+ok('the demo starts small: no list on a screen has more than three lines', () => {
+  small();
+  const long = [];
+  seats().forEach(([id, b]) => {
+    sit(id, b);
+    ['#/home', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/warehouse', '#/driver', '#/driver?f=done', '#/billing', '#/cw', '#/alloc'].forEach(r => {
+      const h = P.page(r) || '';
+      (h.match(/<div class="(?:rows|cards)">|<tbody>/g) ? h.split(/<div class="(?:rows|cards)">|<tbody>/).slice(1) : []).forEach(part => {
+        const n = (part.split(/<\/section>|<\/tbody>|<\/details>/)[0].match(/<(?:div|a|button)[^>]* class="(?:row|card)[ "]|<(?:div|a) class="(?:row|card)[ "]|<tr class="run[ "]/g) || []).length;
+        if (n > 3) long.push(id + '@' + b + ' ' + r + ': ' + n);
+      });
+    });
+    if (S.notesFor(id).length > 3) long.push(id + '@' + b + ' bell');
+  });
+  assert.deepStrictEqual(long, []);
 });
 
 ok('pallets placed by hand on the trip form stay where they are when the trip is saved', () => {
