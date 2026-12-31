@@ -15,7 +15,8 @@
     apply: null, form: null, cw: null,          // what is being typed into the apply page, the trip form, the CargoWise form
     cm: { open: {}, reply: null },              // comment threads: which are open, which comment is being replied to
     internal: false,                            // the composer's "内部备注" switch
-    view3d: false, soft: null, seen: {}, navOpen: false
+    view3d: false, soft: null, seen: {},
+    q: {}, login: null                          // the ?key=value part of the route; what is picked on the sign-in page
   };
 
   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -45,6 +46,8 @@
     Object.keys(data || {}).forEach(function (k) { d += ' data-' + k + '="' + esc(data[k]) + '"'; });
     return '<button type="button" class="btn ' + (cls || '') + '" data-act="' + act + '"' + d + '>' + (icon ? ic(icon) : '') + esc(label) + '</button>';
   };
+  /* the explanation of something, behind a small "?" */
+  U.q = function (text) { return '<button type="button" class="qm" data-act="tip" data-tip="' + esc(text) + '" aria-label="' + esc(text) + '">?</button>'; };
   U.route = function (stops) {
     return '<span class="route">' + stops.map(function (s) {
       var l = TS.LOCS[s.loc];
@@ -94,9 +97,9 @@
   /* a titled card. o: { icon, sub, right, cls, id, flush } */
   U.panel = function (title, body, o) {
     o = o || {};
-    return '<section class="panel ' + (o.cls || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '><div class="panel-h">' +
-      '<h2>' + (o.icon ? '<span class="tile-ic">' + ic(o.icon) + '</span>' : '') + esc(title) + (o.sub ? '<small>' + o.sub + '</small>' : '') + '</h2>' +
-      (o.right ? '<div class="panel-r">' + o.right + '</div>' : '') + '</div><div class="panel-b' + (o.flush ? ' flush' : '') + '">' + body + '</div></section>';
+    return '<section class="panel ' + (o.cls || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + (title || o.right ? '<div class="panel-h">' +
+      '<h2>' + (o.step ? '<span class="stepno">' + o.step + '</span>' : '') + (o.icon ? '<span class="tile-ic">' + ic(o.icon) + '</span>' : '') + esc(title) + (o.sub ? '<small>' + o.sub + '</small>' : '') + '</h2>' +
+      (o.right ? '<div class="panel-r">' + o.right + '</div>' : '') + '</div>' : '') + '<div class="panel-b' + (o.flush ? ' flush' : '') + '">' + body + '</div></section>';
   };
   U.kv = function (rows) {
     return '<dl class="kv">' + rows.filter(Boolean).map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>';
@@ -214,7 +217,7 @@
     lp.slots.forEach(function (e) {
       s += '<g' + (e.state === 'reserved' ? ' data-tip="预留板位：不开放申请"' : ' data-tip="空位：还能放 1 块标准板（48×40 in）"') + '><rect x="' + f1(X(e.x) + 1.5) + '" y="' + f1(Y(e.y) + 1.5) + '" width="' + f1(e.l * k - 3) +
         '" height="' + f1(e.w * k - 3) + '" rx="4" ' + fillOf(e) + (e.state === 'free' ? ' stroke-dasharray="3 3"' : '') + '/>' +
-        (e.state === 'reserved' ? '<text class="tl res" x="' + f1(X(e.x) + e.l * k / 2) + '" y="' + f1(Y(e.y) + e.w * k / 2 + 4) + '">预留</text>' : '') + '</g>';
+        (e.state === 'reserved' ? '<text class="tl res" x="' + f1(X(e.x) + e.l * k / 2) + '" y="' + f1(Y(e.y) + e.w * k / 2 + 4) + '">' + (TS.I18N && TS.I18N.lang === 'en' ? 'Rsv' : '预留') + '</text>' : '') + '</g>';
     });
     var gi = 0;
     lp.groups.forEach(function (g) {
@@ -290,34 +293,24 @@
   U.loadPanel = function (trip, lp, opt) {
     opt = opt || {};
     function ls(k, v, unit, cls) { return '<div class="ls ' + (cls || '') + '"><span>' + k + '</span><b class="num">' + v + '</b><small>' + unit + '</small></div>'; }
-    var hasProp = lp.proposedPos > 0, both = lp.byOwner.AGS.positions && lp.byOwner.SPX.positions, drag = opt.drag && !V.view3d;
-    var html = '<div class="trailer-box">' + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) +
-      '<div class="legend"><span><i class="l-ags"></i>AGS 的货</span><span><i class="l-spx"></i>SpeedX 的货</span>' +
-      (hasProp ? '<span><i class="l-prop"></i>拟加入（待确认）</span>' : '') + (lp.reserve ? '<span><i class="l-res"></i>预留</span>' : '') +
-      (lp.slots.length > lp.reserve ? '<span><i class="l-free"></i>还能放的标准板</span>' : '') + '<span class="faint">字母是卸货站 · 按实际尺寸绘制</span></div>';
-    if (opt.drag) {
-      html += '<div class="draghint">' + ic('swap') + (drag ? '<span><b>可以拖动。</b>按住一批货拖到新位置，就能调整装载顺序，剩余空间会跟着重算。</span>'
-        : '<span>切回「平面」视图可以拖动货物调整装载顺序。</span>') +
-        (lp.manual ? '<button type="button" class="btn small" data-act="order-auto" data-ctx="' + esc(opt.drag) + '">' + ic('spark') + '恢复智能排列</button>' : '<span class="tag ok">' + ic('check') + '智能排列中</span>') + '</div>';
-    }
+    var hasProp = lp.proposedPos > 0;
+    var html = '<div class="trailer-box">' + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
+      (lp.byOwner.AGS.positions ? '<span><i class="l-ags"></i>AGS</span>' : '') + (lp.byOwner.SPX.positions ? '<span><i class="l-spx"></i>SpeedX</span>' : '') +
+      (hasProp ? '<span><i class="l-prop"></i>要加的货</span>' : '') + (lp.reserve ? '<span><i class="l-res"></i>预留</span>' : '') +
+      (lp.slots.length > lp.reserve ? '<span><i class="l-free"></i>空位</span>' : '') +
+      (opt.drag && !V.view3d ? '<span class="draghint">' + ic('swap') + '可拖动调整顺序</span>' : '') +
+      (opt.drag && lp.manual ? '<button type="button" class="linkbtn" data-act="order-auto" data-ctx="' + esc(opt.drag) + '">恢复智能排列</button>' : '') + (opt.toggle ? U.viewToggle() : '') + '</div>';
     html += '<div class="loadstats">' +
-      ls('已占用', E.pos(lp.usedConfirmed), '/ ' + lp.cap + ' 板位' + (both ? ' · AGS ' + E.pos(lp.byOwner.AGS.positions) : '')) +
-      (hasProp ? ls('拟加入', E.pos(lp.proposedPos), '板位', 'hot') : '') +
-      (lp.reserve ? ls('预留', lp.reserve, '板位') : '') +
-      (lp.overflow ? ls('装不下', E.pos(lp.overflow), '板位超出', 'bad') : ls(hasProp ? '加入后还能放' : '预计还能放', lp.free, '板（标准板）', lp.free ? 'good' : '')) +
-      ls('已用长度', Math.round(Math.min(lp.usedLen, lp.len) / 12), '/ ' + Math.floor(lp.len / 12) + ' 尺') +
+      (lp.overflow ? ls('装不下', E.pos(lp.overflow), '板超出', 'bad') : ls((hasProp ? '加入后还能放' : '预计还能放') + '<em class="est">估算</em>' + (opt.noBasis ? '' : U.q(TS.RULES.text(E.veh(trip)))), lp.free, '板', lp.free ? 'good' : '')) +
+      (hasProp ? ls('要加的货', E.pos(lp.proposedPos), '板位', 'hot') : ls('已装', E.pos(lp.usedConfirmed), '/ ' + lp.cap + ' 板位' + (lp.reserve ? ' · 预留 ' + lp.reserve : ''))) +
       ls('重量', E.num(lp.weight), '/ ' + E.num(lp.maxLbs) + ' lbs', lp.overweight ? 'bad' : '') + '</div>';
-    if (lp.overflow) html += '<div class="note err">' + ic('alert') + '<div><b>装不下。</b>超出约 ' + E.pos(lp.overflow) + ' 个板位，请减少板数、改为可堆叠，或换更大的车。</div></div>';
-    if (lp.overweight) html += '<div class="note err">' + ic('alert') + '<div><b>超重。</b>总重 ' + E.num(lp.weight) + ' lbs，超过限重 ' + E.num(lp.maxLbs) + ' lbs。</div></div>';
+    if (lp.overflow) html += '<div class="note err">' + ic('alert') + '<div><b>装不下。</b>减少板数，或换更大的车。</div></div>';
+    if (lp.overweight) html += '<div class="note err">' + ic('alert') + '<div><b>超重。</b>限重 ' + E.num(lp.maxLbs) + ' lbs。</div></div>';
     var own = lp.blocks.filter(function (b) { return !b.blocked.proposed && !b.by.proposed; });
     if (own.length && !opt.noBlockNote) {
-      html += '<div class="note warn">' + ic('alert') + '<div><b>装卸顺序有冲突。</b>到 ' + esc(E.locLabel(own[0].blocked.cargo.to)) + ' 卸货时，靠车尾送 ' + TS.LOCS[own[0].by.cargo.to].code +
-        ' 的货会挡住它' + (own.length > 1 ? '（共 ' + own.length + ' 处）' : '') + '。' + (lp.manual ? '可以点「恢复智能排列」。' : '需要调整提货顺序，或在该站倒板。') + '</div></div>';
+      html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(own[0].blocked.cargo.to)) + ' 卸货时，会被送 ' + TS.LOCS[own[0].by.cargo.to].code + ' 的货挡住。</div></div>';
     }
-    if (lp.stackDenied.length) {
-      html += '<div class="note">' + ic('info') + '<div>有 ' + lp.stackDenied.length + ' 批货标了可堆叠，但叠两层会超过车厢内高 ' + lp.hgt + ' in（或板型不能叠），已按单层计算。</div></div>';
-    }
-    if (!opt.noBasis) html += '<p class="basis">' + ic('info') + '<span><b>这是估算。</b>' + TS.RULES.text(E.veh(trip)) + '</span></p>';
+    if (lp.stackDenied.length) html += '<div class="note">' + ic('info') + '<div>' + lp.stackDenied.length + ' 批货叠两层会超高，已按单层计算。</div></div>';
     return html + '</div>';
   };
   U.viewToggle = function () {
@@ -559,6 +552,18 @@
     return html + '</ol>';
   };
 
+  /* the whole route on one line: where, when, what goes on and off */
+  U.strip = function (trip) {
+    var day = E.tripDay(trip), cargo = E.cargoOf(trip), ex = trip.exec || {}, delay = trip.delayMin || 0;
+    var live = ['confirmed', 'loading', 'transit', 'done'].indexOf(trip.status) >= 0;
+    return '<ol class="strip">' + trip.stops.map(function (s, i) {
+      var act = s.act || {}, gone = act.depart != null || trip.status === 'done', here = live && ex.i === i && ex.phase === 'at', o = ownersAt(cargo, s), what = '';
+      ['AGS', 'SPX'].forEach(function (co) { if (o[co]) what += '<span class="co ' + TS.CO[co].cls + '">' + TS.CO[co].name + ' ' + (s.kind === 'pickup' ? '+' : '−') + o[co] + '</span>'; });
+      return '<li class="' + (gone ? 'done' : here ? 'now' : '') + '"><span class="pt">' + (gone ? ic('check') : here ? ic('truck') : (i + 1)) + '</span><b>' + TS.LOCS[s.loc].code + '</b>' +
+        '<small>' + E.tRel((act.arrive != null ? act.arrive : s.arrive + (live && s.kind !== 'pickup' ? delay : 0)), day) + '</small><span class="wh2">' + (what || KIND[s.kind]) + '</span></li>';
+    }).join('') + '</ol>';
+  };
+
   U.flow = function (trip) {
     var idx = TS.FLOW.indexOf(trip.status), off = trip.status === 'canceled';
     var skipped = {};
@@ -570,26 +575,24 @@
     }).join('') + '</ol>';
   };
 
-  /* "下一步由谁处理" as one line; btn: html for the action when it is the viewer's turn */
+  /* "下一步由谁处理" as one line. btn: html for the action the viewer can take. When it is somebody else's move, the
+     demo offers to look at the trip as that party */
   U.next = function (trip, btn) {
     var n = S.nextStep(trip);
-    if (!n) {
-      if (trip.status === 'canceled') return '<div class="next"><span class="k">下一步</span><span class="who">这趟车已取消，没有待办。</span></div>';
-      return '<div class="next"><span class="k">下一步</span><span class="who">' + ic('okc') + '没有待办，这趟车已经处理完。</span></div>';
-    }
-    var r = S.seatOf(n), mine = S.mine(n), due = '';
-    if (n.due != null) { var d = E.due(n.due, S.now()); due = '<span class="due' + (d.late && !n.wait ? ' late' : '') + '">' + ic('clock') + '截止 ' + E.dt(n.due) + ' · ' + d.text + '</span>'; }
-    return '<div class="next' + (mine ? ' mine' : '') + '"><span class="k">' + (mine ? ic('spark') + '轮到你了' : '下一步') + '</span>' + U.av(r, 'sm') +
-      '<span class="who"><b>' + r.label + '</b>（' + esc(r.person) + '）' + (n.wait ? '：' : ' 需要：') + esc(n.text) + '</span>' + due +
-      (btn && mine ? '<span class="end">' + btn + '</span>' : '') + '</div>';
+    if (!n) return '<div class="next calm">' + ic(trip.status === 'canceled' ? 'x' : 'okc') + '<div class="who"><b>' + (trip.status === 'canceled' ? '这趟车已取消' : '这趟车已处理完') + '</b></div></div>';
+    var r = S.seatOf(n), mine = S.mine(n), due = '', k = r.kind;
+    if (n.due != null) { var d = E.due(n.due, S.now()), late = d.late && !n.wait; due = '<small class="' + (late ? 'late' : '') + '">' + (late ? d.text : '截止 ' + E.dt(n.due)) + '</small>'; }
+    var to = k === 'wh' || k === 'driver' ? r.home : S.canSee(n.role, trip, n.branch || null) ? '#/trip/' + trip.id : '';
+    return '<div class="next' + (mine ? ' mine' : '') + '">' + U.av(r, 'sm') + '<div class="who"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b><span>' + esc(n.text) + '</span>' + due + '</div>' +
+      '<div class="end">' + (btn || '') + (mine ? '' : U.btn('切到 ' + r.label, 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small ghost', 'swap')) + '</div></div>';
   };
   /* the same thing, small, for a card */
-  U.nextLine = function (trip) {
+  U.nextLine = function (trip, canApply) {
     var n = S.nextStep(trip);
-    if (!n) return '<div class="card-next idle">' + ic(trip.status === 'canceled' ? 'x' : 'okc') + '<span>' + (trip.status === 'canceled' ? '已取消' : '没有待办') + '</span></div>';
+    if (!n) return '<div class="card-next idle">' + ic(trip.status === 'canceled' ? 'x' : 'okc') + '<span>' + (trip.status === 'canceled' ? '已取消' : '已处理完') + '</span></div>';
     var r = S.seatOf(n), mine = S.mine(n);
-    return '<div class="card-next' + (mine ? ' mine' : '') + '">' + (mine ? '<span class="you">' + ic('spark') + '轮到你</span>' : '<span class="lbl">下一步</span>') + U.av(r, 'xs') +
-      '<span class="txt"><b>' + (mine ? '你' : r.label) + '</b>' + (n.wait ? ' ' : '：') + esc(n.text) + '</span></div>';
+    if (canApply && !mine) return '<div class="card-next can">' + ic('send') + '<span class="txt"><b>可以申请搭车</b></span></div>';
+    return '<div class="card-next' + (mine ? ' mine' : '') + '">' + U.av(r, 'xs') + '<span class="txt"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b> ' + esc(n.text) + '</span></div>';
   };
 
   /* ------------------------------------------------- verdict of a request */
@@ -622,11 +625,11 @@
     var b = U.btn;
     switch (t.type) {
       case 'complete_draft': return b('去完善', 'go', { to: '#/edit/' + t.trip }, 'small primary');
-      case 'publish': return b('发布共享空间', 'publish-open', { trip: t.trip }, 'small primary', 'share') + b('直接确认，不共享', 'confirm-trip', { trip: t.trip }, 'small');
+      case 'publish': return b('发布空位', 'publish-open', { trip: t.trip }, 'small primary', 'share') + b('不共享，直接确认', 'confirm-trip', { trip: t.trip }, 'small');
       case 'approve_request':
         var q = S.req(t.data.req);
         return q && q.status === 'pending' && E.evaluate(S.trip(q.trip), S.reqInput(q), { now: S.now() }).level === 'ok'
-          ? b('一键接受', 'req-accept', { req: q.id }, 'small primary', 'check') + b('看装载图再决定', 'go', { to: '#/trip/' + t.trip + '?f=share' }, 'small')
+          ? b('接受', 'req-accept', { req: q.id }, 'small primary', 'check') + b('看装载图', 'go', { to: '#/trip/' + t.trip + '?f=share' }, 'small')
           : b('去审批', 'go', { to: '#/trip/' + t.trip + '?f=share' }, 'small primary', 'inbox');
       case 'revise_request': return b('修改申请', 'go', { to: '#/trip/' + t.trip + '/apply' }, 'small primary', 'edit');
       case 'wh_stage': return b('确认已备货', 'wh-stage', { task: t.id }, 'small primary', 'check');
@@ -664,7 +667,20 @@
     var first = U.layer().querySelector('[autofocus], .modal-b input:not([type=checkbox]):not([type=radio]), .modal-b textarea, .modal-b select');
     if (first) { try { first.focus(); } catch (e) { /* not focusable */ } }
   };
-  U.closeLayer = function () { var l = U.layer(); if (l) l.innerHTML = ''; var b = document.querySelectorAll('.hbtn.on, .rolebtn.on, .stationbtn.on'); for (var i = 0; i < b.length; i++) b[i].classList.remove('on'); };
+  U.closeLayer = function () {
+    var l = U.layer(), b = document.querySelectorAll('.hbtn.on, .mebtn.on, .btn.menu.on');
+    if (l) l.innerHTML = '';
+    for (var i = 0; i < b.length; i++) b[i].classList.remove('on');
+  };
+  /* a small menu under the button that opened it; on a phone it comes up from the bottom edge instead (app.css) */
+  U.pop = function (el, cls, html) {
+    var was = el.classList.contains('on'), r = el.getBoundingClientRect();
+    U.closeLayer();
+    if (was) return;
+    U.layer().innerHTML = '<div class="scrim pops" data-act="layer-close" data-self="1"><div class="pop ' + cls + '" role="dialog" aria-label="' + esc(el.getAttribute('aria-label') || el.textContent || '') + '" style="top:' + Math.round(r.bottom + 8) +
+      'px;right:' + Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + 'px">' + html + '</div></div>';
+    el.classList.add('on');
+  };
   U.val = function (id) { var el = document.getElementById(id); return el ? (el.type === 'checkbox' ? el.checked : el.value) : null; };
 
   U.toast = function (text, o) {
@@ -682,6 +698,6 @@
   U.handoff = function (text, who, to) {
     if (typeof who === 'string') { var p = who.split('@'); who = { role: p[0], branch: p[1] || null }; }
     var r = S.seatOf(who);
-    U.toast(text, { btn: { label: '切换到 ' + r.label + ' 查看', act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
+    U.toast(text, { btn: { label: '切到 ' + r.label, act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

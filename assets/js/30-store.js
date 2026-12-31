@@ -14,7 +14,7 @@
   var S = TS.S = {};
   var st = null;
   var ctx = null;              // set while the seed replays history: { role, branch, at }
-  var VERSION = 9;
+  var VERSION = 10;
   var CLOCK_CAP = TS.CFG.demoNow + 75;
 
   /* ------------------------------------------------------------ plumbing */

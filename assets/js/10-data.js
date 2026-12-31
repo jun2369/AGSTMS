@@ -35,12 +35,12 @@
   /* The kinds of people who use the system. Operations and warehouse staff belong to a station; finance and the
      driver's view work across stations. kind: ops | wh | driver | fin */
   TS.ROLES = {
-    ags_ops: { id: 'ags_ops', co: 'AGS', kind: 'ops', label: 'AGS 运营', desc: '发起车次、发布空位、审批搭车申请', home: '#/board' },
-    ags_wh:  { id: 'ags_wh', co: 'AGS', kind: 'wh', label: 'AGS 仓库', desc: '只看本仓的装卸任务，反馈实际板数', home: '#/warehouse' },
-    ags_fin: { id: 'ags_fin', co: 'AGS', kind: 'fin', label: 'AGS 财务 / 管理员', desc: '费用、账单、结算规则、推送 CargoWise', home: '#/billing' },
-    spx_ops: { id: 'spx_ops', co: 'SPX', kind: 'ops', label: 'SpeedX 运营', desc: '发起车次、申请或审批共享空间', home: '#/board' },
-    spx_wh:  { id: 'spx_wh', co: 'SPX', kind: 'wh', label: 'SpeedX 仓库', desc: '只看本仓的装卸任务，反馈实际板数', home: '#/warehouse' },
-    driver:  { id: 'driver', co: null, kind: 'driver', label: '司机 / 调度', desc: '接收已确认的行程，更新到站与发车', home: '#/driver' }
+    ags_ops: { id: 'ags_ops', co: 'AGS', kind: 'ops', label: 'AGS 运营', desc: '收单、发车、审批搭车', home: '#/home' },
+    ags_wh:  { id: 'ags_wh', co: 'AGS', kind: 'wh', label: 'AGS 仓库', desc: '备货、装车、收货', home: '#/warehouse' },
+    ags_fin: { id: 'ags_fin', co: 'AGS', kind: 'fin', label: 'AGS 财务 / 管理员', desc: '账单、成本分摊、CargoWise', home: '#/billing' },
+    spx_ops: { id: 'spx_ops', co: 'SPX', kind: 'ops', label: 'SpeedX 运营', desc: '收单、发车、申请搭车', home: '#/home' },
+    spx_wh:  { id: 'spx_wh', co: 'SPX', kind: 'wh', label: 'SpeedX 仓库', desc: '备货、装车、收货', home: '#/warehouse' },
+    driver:  { id: 'driver', co: null, kind: 'driver', label: '司机 / 调度', desc: '看行程、到站打卡', home: '#/driver' }
   };
   TS.ROLE_ORDER = ['ags_ops', 'ags_wh', 'ags_fin', 'spx_ops', 'spx_wh', 'driver'];
 
@@ -179,10 +179,10 @@
 
   /* A booking (订单) is one piece of freight to move. Its state is read off the trips it rides on. */
   TS.BK_STATUS = {
-    open:      { label: '待配载', tone: 'sun' },
+    open:      { label: '待配车', tone: 'sun' },
     requested: { label: '已申请 · 等对方', tone: 'warn' },
     changes:   { label: '对方要求修改', tone: 'warn' },
-    planned:   { label: '已配载', tone: 'accent' },
+    planned:   { label: '已配车', tone: 'accent' },
     transit:   { label: '运输中', tone: 'live' },
     delivered: { label: '已送达', tone: 'done' },
     canceled:  { label: '已取消', tone: 'gray' }
@@ -228,6 +228,20 @@
     .concat(Object.keys(TS.CLIENTS).map(function (k) { return { code: TS.CLIENTS[k], name: k }; }));
   TS.CW_DEPTS = ['TRK · Trucking', 'DOM · Domestic', 'FIA · Air Import'];
 
+  /* Inbound Orders: what has come in and is not a booking yet. AGS reads them from the Tracking Sheet, SpeedX from its
+     own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet. */
+  TS.MSG_ROWS = [
+    { no: 'IB-5031', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to LAX, Alex, 4 skids / 1000 kgs, ready 1/1 Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
+    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。' }
+  ];
+  TS.TMS_ROWS = [
+    { no: 'IB-6013', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH', note: '可提货' },
+    { no: 'IB-6014', hub: 'ORD', ref: 'SPX-B88315', desc: '末端派送包裹', pallets: 4, weight: 3200, to: 'WH_SPX_LAX', note: '可提货' },
+    { no: 'IB-6021', hub: 'LAX', ref: 'SPX-B77126', desc: '末端派送包裹', pallets: 3, weight: 2300, to: 'WH_SPX_ORD', note: '可提货' },
+    { no: 'IB-6031', hub: 'JFK', ref: 'SPX-B66048', desc: '末端派送包裹', pallets: 2, weight: 1600, to: 'ST_PHL', note: '可提货' },
+    { no: 'IB-6041', hub: 'DFW', ref: 'SPX-B55017', desc: '末端派送包裹', pallets: 3, weight: 2500, to: 'ST_HOU', note: '可提货' },
+    { no: 'IB-6051', hub: 'ATL', ref: 'SPX-B44029', desc: '末端派送包裹', pallets: 2, weight: 1700, to: 'ST_CLT', note: '可提货' }
+  ];
   /* Rows a real build would read from the Tracking Sheet (AGS side only). hub = the station whose sheet it is. */
   TS.SHEET_ROWS = [
     { hub: 'ORD', ref: '176-48213419', desc: '电商小包', client: 'Brightway Electronics', pallets: 4, weight: 3400, to: 'ST_IND', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
@@ -238,6 +252,10 @@
     { hub: 'ORD', ref: '112-73340088', desc: '电商小包', client: 'Sunrise Trading', pallets: 2, weight: 1700, to: 'WH_AGS_JFK', tab: 'ORD Air Shipment', note: '已清关 · 可提货' },
     { hub: 'LAX', ref: '618-20977418', desc: '电商小包', client: 'Sunrise Trading', pallets: 4, weight: 2205, to: 'WH_AGS_ORD', tab: 'LAX Ocean', note: '已拆柜 · 可提货' },
     { hub: 'LAX', ref: '618-20977429', desc: '家居用品', client: 'Harbor Home Goods', pallets: 6, weight: 5300, to: 'WH_AGS_ORD', tab: 'LAX Ocean', note: '已拆柜 · 可提货' },
-    { hub: 'LAX', ref: '988-51260237', desc: '3C 配件', client: 'Brightway Electronics', pallets: 3, weight: 2100, to: 'WH_AGS_DFW', tab: 'LAX Air Shipment', note: '已清关 · 可提货' }
+    { hub: 'LAX', ref: '988-51260237', desc: '3C 配件', client: 'Brightway Electronics', pallets: 3, weight: 2100, to: 'WH_AGS_DFW', tab: 'LAX Air Shipment', note: '已清关 · 可提货' },
+    { hub: 'JFK', ref: '131-44820378', desc: '服装', client: 'Maple Leaf Apparel', pallets: 3, weight: 2400, to: 'ST_BOS', tab: 'JFK Air Shipment', note: '已清关 · 可提货' },
+    { hub: 'DFW', ref: '235-70611849', desc: '汽配', client: 'Lakeside Auto Parts', pallets: 4, weight: 4100, to: 'ST_HOU', tab: 'DFW Air Shipment', note: '已清关 · 可提货' },
+    { hub: 'ATL', ref: '157-90254187', desc: '电商小包', client: 'Brightway Electronics', pallets: 3, weight: 2200, to: 'ST_BNA', tab: 'ATL Air Shipment', note: '已清关 · 可提货' }
   ];
+  TS.SHEET_ROWS.forEach(function (r, i) { r.no = 'IB-50' + (i + 10); r.hold = r.note === '待放行'; });
 })(typeof window !== 'undefined' ? window : globalThis);

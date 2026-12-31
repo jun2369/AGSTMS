@@ -24,8 +24,12 @@ function seats() {
 }
 function sit(id, b) { S.setRole(id); S.setBranch(b); }
 function routes() {
-  const list = ['#/board', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/billing', '#/cw', '#/alloc', '#/new', '#/trip/NOPE', '#/cw/NOPE', '#/alloc/NOPE'];
-  S.get().trips.forEach(t => list.push('#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id));
+  const list = ['#/login', '#/home', '#/board', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/billing', '#/billing?f=ledger', '#/billing?f=rule',
+    '#/billing?f=openq', '#/cw', '#/alloc', '#/new', '#/trip/NOPE', '#/cw/NOPE', '#/alloc/NOPE'];
+  S.get().trips.forEach(t => {
+    list.push('#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id);
+    ['route', 'cargo', 'share', 'money', 'talk'].forEach(f => list.push('#/trip/' + t.id + '?f=' + f));
+  });
   return list;
 }
 function text(html) { return html.replace(/<[^>]*>/g, ' '); }
@@ -44,31 +48,72 @@ ok('every page renders for every seat at every station', () => {
       assert.ok(html.indexOf('[object') < 0, id + '@' + b + ' ' + r + ' shows an object');
       n++;
     });
-    const shell = P.header(role) + P.sidebar(role, '#/board') + P.sidebar(role, '#/trip/T-1042') + P.footer();
+    const shell = P.header(role) + P.sidebar(role, '#/home') + P.sidebar(role, '#/trip/T-1042') + P.bottomNav(role, role.home) + P.footer();
     assert.ok(shell.indexOf('undefined') < 0, 'shell for ' + id);
+    assert.ok(P.page(role.home) !== null, 'the first page of ' + id);
   });
-  assert.ok(P.guide().length > 500 && P.welcome().length > 200);
+  assert.ok(P.guide().length > 500);
   assert.ok(P.page('#/nowhere') === null);
   console.log('        ' + n + ' pages');
 });
 
-ok('the sidebar gives each role its sections, and marks the page on screen', () => {
+ok('signing in is choosing: company, job, station; nothing to type', () => {
+  fresh();
+  TS.V.login = null;
+  sit('ags_ops', 'ORD');
+  let html = P.login();
+  assert.ok(!/<input|password/.test(html), 'no field');
+  ['AGS', 'SpeedX', '卡车公司', '运营', '仓库', '财务', 'ORD', 'LAX'].forEach(w => assert.ok(html.indexOf(w) >= 0, w));
+  assert.ok(/进入 AGS 运营 · ORD/.test(text(html)));
+  TS.V.login = { co: 'SPX', kind: 'wh', branch: 'LAX' };
+  html = text(P.login());
+  assert.ok(/进入 SpeedX 仓库 · LAX/.test(html) && html.indexOf('财务') < 0, 'SpeedX has no finance seat here');
+  TS.V.login = { co: 'DRV', kind: 'ops', branch: 'ORD' };
+  assert.ok(P.login().indexOf('站点') < 0, 'a driver belongs to no station');
+  TS.V.login = null;
+});
+
+ok('each role gets the way through its own work, with the page on screen marked', () => {
+  fresh();
+  const keys = () => P.navFor(S.role()).map(x => x.k);
+  const on = r => (P.sidebar(S.role(), r).match(/href="([^"]*)" class="on"/) || [])[1];
+  sit('ags_ops', 'ORD');
+  assert.deepStrictEqual(keys(), ['home', 'inbound', 'plan', 'trips', 'bill']);
+  assert.deepStrictEqual(P.navFor(S.role()).filter(x => x.no).map(x => x.label), ['Inbound Order', '配车', '车次', '结算']);
+  assert.strictEqual(on('#/home'), '#/home');
+  assert.strictEqual(on('#/bookings'), '#/inbound');
+  assert.strictEqual(on('#/plan?f=req'), '#/plan');
+  assert.strictEqual(on('#/trip/T-1042/apply'), '#/plan');
+  assert.strictEqual(on('#/trip/T-1042?f=share'), '#/trips');
+  assert.strictEqual(on('#/cw/T-1035'), '#/billing');
+  assert.strictEqual(on('#/alloc/T-1035'), '#/billing');
+  assert.ok(P.page('#/billing').indexOf('href="#/cw"') >= 0, 'AGS ops reach CargoWise from billing');
+  sit('spx_ops', 'ORD');
+  assert.deepStrictEqual(keys(), ['home', 'inbound', 'plan', 'trips', 'bill']);
+  assert.ok(P.page('#/billing').indexOf('#/cw') < 0, 'SpeedX has no CargoWise entry');
+  sit('ags_fin', 'ORD');
+  assert.deepStrictEqual(keys(), ['bill', 'alloc', 'cw', 'trips']);
+  assert.strictEqual(on('#/cw/T-1035'), '#/cw');
+  ['ags_wh', 'spx_wh', 'driver'].forEach(id => {
+    sit(id, 'ORD');
+    assert.strictEqual(P.sidebar(S.role(), S.role().home) + P.bottomNav(S.role(), S.role().home), '', id + ' has one page and no menu');
+  });
+});
+
+ok('inbound orders: each company sees its own, and turning one into a booking takes it off the list', () => {
   fresh();
   sit('ags_ops', 'ORD');
-  let nav = P.navFor(S.role());
-  assert.deepStrictEqual(nav.filter(s => s.n).map(s => s.t), ['收单', '配车', '跟车', '结算']);
-  assert.ok(nav.some(s => s.items.some(i => i[0] === '#/cw')), 'AGS ops reach CargoWise');
-  assert.ok(/href="#\/board\?f=pool" class="on"/.test(P.sidebar(S.role(), '#/board?f=pool')));
-  assert.ok(/href="#\/board\?f=filters" class="on"/.test(P.sidebar(S.role(), '#/trip/T-1042')));
-  assert.ok(/href="#\/cw" class="on"/.test(P.sidebar(S.role(), '#/cw/T-1035')));
-  assert.ok(/href="#\/alloc" class="on"/.test(P.sidebar(S.role(), '#/alloc/T-1035')));
+  const rows = P.inboundRows(S.role()), n = S.bookingsFor('ags_ops').length;
+  assert.ok(rows.some(r => r.src === 'ai') && rows.some(r => r.src === 'sheet'));
   sit('spx_ops', 'ORD');
-  nav = P.navFor(S.role());
-  assert.ok(!nav.some(s => s.items.some(i => i[0] === '#/cw')), 'SpeedX has no CargoWise entry');
-  sit('ags_wh', 'ORD');
-  assert.ok(!/billing|alloc|#\/cw/.test(P.sidebar(S.role(), '#/warehouse')), 'a dock has no money entry');
-  sit('driver', 'ORD');
-  assert.ok(!/billing|alloc|#\/cw|bookings/.test(P.sidebar(S.role(), '#/driver')), 'the driver has no office entry');
+  const other = P.inboundRows(S.role());
+  assert.ok(other.length > 0 && !other.some(r => rows.some(x => x.no === r.no)), 'nothing in common');
+  sit('ags_ops', 'ORD');
+  const one = rows.filter(r => r.src === 'sheet' && !r.hold)[0], app = TS.app, toast = TS.U.toast;
+  TS.app = Object.assign({}, app, { render() {} }); TS.U.toast = () => {};
+  try { TS.A['ib-convert']({ getAttribute: () => one.no }); } finally { TS.app = app; TS.U.toast = toast; }
+  assert.strictEqual(S.bookingsFor('ags_ops').length, n + 1);
+  assert.ok(!P.inboundRows(S.role()).some(r => r.no === one.no));
 });
 
 /* what AGS keeps to itself: its customers, what it bills them, what its trucks cost */
@@ -77,14 +122,15 @@ ok('SpeedX, the docks and the driver never see AGS customers, AGS prices or the 
   fresh();
   const agsBills = [];
   S.get().trips.forEach(t => t.cargo.forEach(c => { if (c.owner === 'AGS' && c.bill) agsBills.push(E.usd(c.bill)); }));
-  const agsCosts = S.get().trips.filter(t => t.owner === 'AGS' && t.cost.linehaul).map(t => E.usd(t.cost.linehaul));
+  const costs = co => S.get().trips.filter(t => t.owner === co && t.cost.linehaul).map(t => E.usd(t.cost.linehaul)), own = costs('SPX');
+  const agsCosts = costs('AGS').filter(v => own.indexOf(v) < 0);            // an amount SpeedX pays itself proves nothing
   seats().filter(([id]) => TS.ROLES[id].co !== 'AGS').forEach(([id, b]) => {
     sit(id, b);
     routes().forEach(r => {
       const html = P.page(r), tx = text(html);
       AGS_CLIENTS.forEach(c => assert.ok(tx.indexOf(c) < 0, id + '@' + b + ' ' + r + ' shows AGS customer ' + c));
       assert.ok(tx.indexOf('Charge code') < 0 || /看不到|内部功能/.test(tx), id + '@' + b + ' ' + r + ' shows CargoWise charges');
-      if (/^#\/(cw|alloc)/.test(r) || r === '#/billing') {
+      if (/^#\/(cw|alloc)/.test(r) || /^#\/billing/.test(r) || /f=money$/.test(r)) {
         agsCosts.forEach(v => assert.ok(tx.indexOf('−' + v) < 0, id + '@' + b + ' ' + r + ' shows an AGS truck cost ' + v));
       }
     });
@@ -103,12 +149,13 @@ ok('SpeedX, the docks and the driver never see AGS customers, AGS prices or the 
 ok('AGS docks and the driver do not see SpeedX customers either; AGS offices do see their own', () => {
   fresh();
   sit('ags_ops', 'ORD');
-  assert.ok(text(P.page('#/trip/T-1042')).indexOf('Sunrise Trading') >= 0, 'AGS ops see their own customer');
-  assert.ok(text(P.page('#/billing')).indexOf('内部账') >= 0);
+  assert.ok(text(P.page('#/cw/T-1035')).indexOf('Sunrise Trading') >= 0, 'AGS ops see their own customer');
+  assert.ok(text(P.page('#/billing?f=ledger')).indexOf('AGS 内部账') >= 0);
+  assert.ok(text(P.page('#/trip/T-1035?f=money')).indexOf('AGS 内部账') >= 0);
   sit('ags_wh', 'ORD');
-  assert.ok(text(P.page('#/trip/T-1042')).indexOf('Sunrise Trading') < 0, 'the dock does not');
+  routes().forEach(r => assert.ok(text(P.page(r)).indexOf('Sunrise Trading') < 0, 'the dock does not: ' + r));
   assert.ok(/不对仓库和司机开放/.test(P.page('#/billing')) && /不对仓库和司机开放/.test(P.page('#/alloc')));
-  assert.ok(/内部功能/.test(P.page('#/cw')));
+  assert.ok(/只对 AGS 开放/.test(P.page('#/cw')));
 });
 
 ok('cost allocation: the truck cost goes to every line and adds up again per booking, whatever the basis', () => {
@@ -148,7 +195,7 @@ ok('cost allocation by hand: starts from the split on screen, and says what is l
   assert.ok(Math.abs(a.pct - 90) < 1e-6);
   assert.ok(a.left > 0 && Math.abs(a.left - t.cost.linehaul * 0.1) <= 1, 'a tenth is still to be given out');
   sit('ags_fin', 'ORD');
-  assert.ok(/手动分配合计 90\.0%/.test(P.page('#/alloc/T-1035')));
+  assert.ok(/合计 90\.0%，要等于 100%/.test(text(P.page('#/alloc/T-1035'))));
 });
 
 ok('the rule "按成本分摊" makes the ride fee the rider\'s share of the truck cost', () => {

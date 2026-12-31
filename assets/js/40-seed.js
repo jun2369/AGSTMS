@@ -302,10 +302,10 @@
     });
 
     /* ============================ comments on a step, with replies ============================ */
-    as('ags_ops@ORD', at(0, 15, 20), function () { return S.addComment('T-1042', 'stop:WH_AGS_ORD:pickup', '今晚 4 号门有另一趟车在装，T-1042 请走 6 号门。'); });
+    as('ags_ops@ORD', at(0, 15, 20), function () { return S.addComment('T-1042', 'stop:WH_AGS_ORD:pickup', '4 号门今晚有另一趟车在装，T-1042 请走 6 号门。'); });
     var c1 = S.trip('T-1042').comments[0];
     as('ags_wh@ORD', at(0, 15, 34), function () { S.addComment('T-1042', 'stop:WH_AGS_ORD:pickup', '收到，6 号门 17:45 前清空。', c1.id); });
-    as('spx_ops@ORD', at(0, 15, 48), function () { S.addComment('T-1042', 'stop:ST_IND:drop', 'IND 站 22:00 以后只开 2 号门，司机到了按门铃。'); });
+    as('spx_ops@ORD', at(0, 15, 48), function () { S.addComment('T-1042', 'stop:ST_IND:drop', '22:00 以后 IND 站只开 2 号门，司机到了按门铃。'); });
     as('ags_ops@LAX', at(0, 11, 10), function () { return S.addComment('T-2014', 'stop:WH_AGS_ORD:drop', '这 5 板到 ORD 后还要转 IND，请先放中转区，不要入库上架。'); });
     var c2 = S.trip('T-2014').comments[0];
     as('ags_wh@ORD', at(0, 11, 40), function () { S.addComment('T-2014', 'stop:WH_AGS_ORD:drop', '收到，到了放 C 区中转位。', c2.id); });

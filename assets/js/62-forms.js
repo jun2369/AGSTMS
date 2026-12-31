@@ -89,7 +89,7 @@
     });
     if (!f.stops.some(function (s) { return s.kind === 'drop' && s.loc; })) out.push('至少要有一个卸货点。');
     else if (f.stops[f.stops.length - 1].kind !== 'drop') out.push('最后一站应该是卸货点。');
-    if (!f.cargo.length) out.push('还没有货物。加一行，或者从待配载订单里选。');
+    if (!f.cargo.length) out.push('还没有货物。');
     f.cargo.forEach(function (c, i) {
       var n = '货物第 ' + (i + 1) + ' 行';
       if (!(Number(c.pallets) >= 1)) out.push(n + '的板数至少 1 板。');
@@ -117,31 +117,32 @@
     var role = S.role(), f = V.form;
     if (id) {
       var cur = S.trip(id);
-      if (!cur || !S.can(role.id, 'edit', cur)) return '<div class="page">' + U.empty('lock', '这趟车现在不能编辑', '只有发起方的运营能在「草稿 / 待发布」阶段修改车次。', U.btn('返回工作台', 'go', { to: '#/board' }, 'primary')) + '</div>';
+      if (!cur || !S.can(role.id, 'edit', cur)) return '<div class="page">' + U.empty('lock', '这趟车现在不能编辑', '', U.btn('返回', 'go', { to: '#/trip/' + id }, 'primary')) + '</div>';
       if (!f || f.id !== id) f = V.form = formOfTrip(cur);
     } else if (!f || f.id) f = V.form = newForm();
     if (role.kind !== 'ops' || role.co !== f.owner) return '<div class="page">' + U.empty('lock', '只有运营可以发起车次', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
 
-    var t = formTrip(f), lp = E.loadPlan(t), issues = formIssues(f, t, lp), co = TS.CO[f.owner].name;
+    var t = formTrip(f), lp = E.loadPlan(t), issues = formIssues(f, t, lp);
     var picks = f.stops.filter(function (s) { return s.kind === 'pickup' && s.loc; }), drops = f.stops.filter(function (s) { return s.kind === 'drop' && s.loc; });
     var sched = {};
     t.stops.forEach(function (s) { sched[s.loc + s.kind] = s; });
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
 
-    var html = '<div class="page"><header class="pagehead"><div><a class="back" href="' + (f.id ? '#/trip/' + f.id : '#/board') + '">' + ic('left') + '返回</a>' +
-      '<h1>' + ic('truck') + (f.id ? '编辑车次 ' + f.id : '发起车次') + '<small>Load / Consol</small></h1>' +
-      '<p>三件事：哪辆车什么时候走、沿途停哪几站、带哪些货。右边的装载图和时间表会跟着你填的内容实时更新。</p></div></header><div class="formgrid"><div class="formcol">';
+    var html = '<div class="page"><a class="back" href="' + (f.id ? '#/trip/' + f.id : '#/plan') + '">' + ic('left') + '返回</a><header class="pagehead"><h1>' + (f.id ? '编辑 ' + f.id : '发起车次') + '</h1></header><div class="formgrid"><div class="formcol">';
 
-    /* 1 the truck */
-    html += U.panel('车辆与时间', '<div class="fgrid">' +
+    /* 1 the truck; its driver and its cost can wait */
+    var known = f.driver || f.truckNo || f.linehaul || f.payNote;
+    html += U.panel('车辆', '<div class="fgrid">' +
       U.field('车型', '<select id="f-vehicle" data-in="form-set" data-k="vehicle">' + U.opts(Object.keys(TS.VEHICLES).map(function (k) { return [k, TS.VEHICLES[k].name + '（' + TS.VEHICLES[k].positions + ' 板位）']; }), f.vehicle) + '</select>', { id: 'f-vehicle' }) +
-      U.field('发车日期', '<select id="f-day" data-in="form-set" data-k="day">' + U.dayOpts(f.day) + '</select>', { id: 'f-day' }) +
-      U.field('到第一站的时间', '<input type="time" id="f-start" data-in="form-set" data-k="start" value="' + esc(f.start) + '">', { id: 'f-start', hint: '车到仓开始装货的时间' }) +
-      U.field('承运商', '<input type="text" id="f-carrier" list="f-carriers" data-in="form-set" data-k="carrier" value="' + esc(f.carrier) + '" placeholder="卡车公司"><datalist id="f-carriers">' +
-        Object.keys(TS.CARRIERS).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist>', { id: 'f-carrier' }) +
-      U.field('司机', '<input type="text" id="f-driver" data-in="form-set" data-k="driver" value="' + esc(f.driver) + '" placeholder="可以稍后再填">', { id: 'f-driver' }) +
-      U.field('挂车号 / 车牌', '<input type="text" id="f-truckNo" data-in="form-set" data-k="truckNo" value="' + esc(f.truckNo) + '" placeholder="可以稍后再填">', { id: 'f-truckNo' }) +
-      '</div>', { icon: 'truck', sub: '第 1 步' });
+      U.field('日期', '<select id="f-day" data-in="form-set" data-k="day">' + U.dayOpts(f.day) + '</select>', { id: 'f-day' }) +
+      U.field('到仓时间', '<input type="time" id="f-start" data-in="form-set" data-k="start" value="' + esc(f.start) + '">', { id: 'f-start' }) +
+      U.field('承运商', '<input type="text" id="f-carrier" list="f-carriers" data-in="form-set" data-k="carrier" value="' + esc(f.carrier) + '"><datalist id="f-carriers">' +
+        Object.keys(TS.CARRIERS).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist>', { id: 'f-carrier' }) + '</div>' +
+      '<details class="more-d"' + (known ? ' open' : '') + '><summary>司机和成本（可以稍后填）</summary><div class="fgrid">' +
+      U.field('司机', '<input type="text" id="f-driver" data-in="form-set" data-k="driver" value="' + esc(f.driver) + '">', { id: 'f-driver' }) +
+      U.field('挂车号 / 车牌', '<input type="text" id="f-truckNo" data-in="form-set" data-k="truckNo" value="' + esc(f.truckNo) + '">', { id: 'f-truckNo' }) +
+      U.field('卡车成本 $', '<input type="number" id="f-linehaul" min="0" step="50" data-in="form-set" data-k="linehaul" value="' + esc(f.linehaul) + '">', { id: 'f-linehaul', priv: f.owner }) +
+      U.field('付款备注', '<input type="text" id="f-payNote" data-in="form-set" data-k="payNote" value="' + esc(f.payNote) + '">', { id: 'f-payNote', priv: f.owner }) + '</div></details>', { step: 1 });
 
     /* 2 the route, step by step */
     var rows = f.stops.map(function (s, i) {
@@ -151,52 +152,43 @@
       return leg + '<div class="steprow ' + s.kind + '"><span class="n ' + (s.kind === 'pickup' ? 'pick' : s.kind) + '">' + (i + 1) + '</span>' +
         (i === 0 ? '<span class="kindfix">起点 · 提货</span>' : '<select aria-label="第 ' + (i + 1) + ' 站做什么"' + inAttr('stop', i, 'kind') + '>' + U.opts([['pickup', '提货'], ['drop', '卸货'], ['via', '途经 / 中转']], s.kind) + '</select>') +
         '<select aria-label="第 ' + (i + 1) + ' 站地点"' + inAttr('stop', i, 'loc') + '>' + locOpts(f, s, i) + '</select>' +
-        (s.kind === 'via' ? '<input type="text" placeholder="在这里做什么，例如 换司机、加油"' + inAttr('stop', i, 'note') + ' value="' + esc(s.note) + '">' : '<span class="when">' + (sc ? (s.kind === 'pickup' ? E.dt(sc.arrive) + '–' + hm(sc.depart) : '预计 ' + E.dt(sc.arrive)) : '') + '</span>') +
+        (s.kind === 'via' ? '<input type="text" placeholder="例如 换司机、加油"' + inAttr('stop', i, 'note') + ' value="' + esc(s.note) + '">' : '<span class="when">' + (sc ? (s.kind === 'pickup' ? E.dt(sc.arrive) + '–' + hm(sc.depart) : '预计 ' + E.dt(sc.arrive)) : '') + '</span>') +
         '<span class="rowbtns">' + (i > 1 ? '<button type="button" class="hbtn" data-act="form-stop" data-op="up" data-i="' + i + '" aria-label="上移" data-tip="上移">' + ic('up') + '</button>' : '') +
         (i > 0 && !last ? '<button type="button" class="hbtn" data-act="form-stop" data-op="down" data-i="' + i + '" aria-label="下移" data-tip="下移">' + ic('down') + '</button>' : '') +
         (i > 0 ? '<button type="button" class="hbtn" data-act="form-stop" data-op="del" data-i="' + i + '" aria-label="删除这一站" data-tip="删除这一站">' + ic('trash') + '</button>' : '') + '</span></div>';
     }).join('');
-    html += U.panel('路线：起点到终点，中间可以加站', '<div class="steps">' + rows + '</div><div class="addrow"><span>加一站：</span>' +
+    html += U.panel('路线', '<div class="steps">' + rows + '</div><div class="addrow"><span>加一站</span>' +
       U.btn('提货点', 'form-stop', { op: 'add', kind: 'pickup' }, 'small', 'plus') + U.btn('卸货点', 'form-stop', { op: 'add', kind: 'drop' }, 'small', 'plus') +
-      U.btn('途经 / 中转', 'form-stop', { op: 'add', kind: 'via' }, 'small', 'plus') + '</div>' +
-      '<p class="basis">' + ic('info') + '<span>每一站就是一个 step。对方搭车时，系统会把对方的提货仓和送货点插进最顺路的位置；发布后每一站都可以留评论。</span></p>', { icon: 'route', sub: '第 2 步 · Stops & Legs' });
+      U.btn('途经', 'form-stop', { op: 'add', kind: 'via' }, 'small', 'plus') + '</div>', { step: 2 });
 
     /* 3 the freight */
+    function code(l) { return l && TS.LOCS[l] ? TS.LOCS[l].code : '?'; }
     var lines = f.cargo.map(function (c, i) {
-      return '<div class="cline"><div class="cl-h"><b>第 ' + (i + 1) + ' 行</b>' + (c.booking ? '<span class="tag accent">' + ic('inbox') + '订单 ' + c.booking + '</span>' : '') +
-        '<span class="sp"></span><button type="button" class="hbtn" data-act="form-line" data-op="del" data-i="' + i + '" aria-label="删除这一行" data-tip="' + (c.booking ? '从这趟车拿下来，订单回到待配载' : '删除这一行') + '">' + ic('trash') + '</button></div><div class="fgrid tight">' +
+      return '<div class="cline"><div class="cl-h"><span class="qty ' + TS.CO[f.owner].cls + '"><b>' + (Number(c.pallets) || 0) + '</b>板</span><div class="g"><b>' + esc([c.ref, c.desc].filter(Boolean).join(' · ') || '新的一行') + '</b><small>' + code(c.from) + ' → ' + code(c.to) + (c.booking ? ' · ' + c.booking : '') + '</small></div>' +
+        '<button type="button" class="hbtn" data-act="form-line" data-op="del" data-i="' + i + '" aria-label="删除这一行">' + ic('trash') + '</button></div><details class="more-d" data-k="line' + i + '"' + (c.booking ? '' : ' open') + '><summary>修改</summary><div class="fgrid tight">' +
+        U.field('板数', U.stepper(fid('cargo', i, 'pallets'), Number(c.pallets) || 0, 1, 30, 'data-in="form-set" data-g="cargo" data-i="' + i + '" data-k="pallets"', true), {}) +
+        U.field('卸货点', '<select' + inAttr('cargo', i, 'to') + '>' + (drops.some(function (s) { return s.loc === c.to; }) ? '' : '<option value="">请选择</option>') + U.opts(drops.map(function (s) { return [s.loc, E.locLabel(s.loc)]; }), c.to) + '</select>', { id: fid('cargo', i, 'to') }) +
+        U.field('重量 lbs', '<input type="number" min="0" step="50"' + inAttr('cargo', i, 'weight') + ' value="' + esc(c.weight) + '" placeholder="' + (Number(c.pallets) || 0) * R.defaultLbs + '">', { id: fid('cargo', i, 'weight') }) +
         U.field('运单号 / 参考号', '<input type="text"' + inAttr('cargo', i, 'ref') + ' value="' + esc(c.ref) + '">', { id: fid('cargo', i, 'ref') }) +
         U.field('货物', '<input type="text"' + inAttr('cargo', i, 'desc') + ' value="' + esc(c.desc) + '">', { id: fid('cargo', i, 'desc') }) +
-        U.field('板数', U.stepper(fid('cargo', i, 'pallets'), Number(c.pallets) || 0, 1, 30, 'data-in="form-set" data-g="cargo" data-i="' + i + '" data-k="pallets"', true), {}) +
         U.field('板型', '<select' + inAttr('cargo', i, 'ptype') + '>' + U.opts(TS.PALLET_ORDER.map(function (k) { return [k, TS.PALLETS[k].name + ' ' + TS.PALLETS[k].size]; }), c.ptype) + '</select>', { id: fid('cargo', i, 'ptype') }) +
-        U.field('重量 lbs', '<input type="number" min="0" step="50"' + inAttr('cargo', i, 'weight') + ' value="' + esc(c.weight) + '" placeholder="' + (Number(c.pallets) || 0) * R.defaultLbs + '">', { id: fid('cargo', i, 'weight') }) +
         U.field('可堆叠', '<label class="check"><input type="checkbox"' + inAttr('cargo', i, 'stackable') + (c.stackable ? ' checked' : '') + '>2 板叠 1 位</label>', {}) +
-        U.field('装货点', '<select' + inAttr('cargo', i, 'from') + '>' + U.opts(picks.map(function (s) { return [s.loc, E.locLabel(s.loc)]; }), c.from) + '</select>', { id: fid('cargo', i, 'from') }) +
-        U.field('卸货点', '<select' + inAttr('cargo', i, 'to') + '>' + (drops.some(function (s) { return s.loc === c.to; }) ? '' : '<option value="">选择卸货点</option>') + U.opts(drops.map(function (s) { return [s.loc, E.locLabel(s.loc)]; }), c.to) + '</select>', { id: fid('cargo', i, 'to') }) +
+        (picks.length > 1 ? U.field('装货点', '<select' + inAttr('cargo', i, 'from') + '>' + U.opts(picks.map(function (s) { return [s.loc, E.locLabel(s.loc)]; }), c.from) + '</select>', { id: fid('cargo', i, 'from') }) : '') +
         U.field('客户', '<input type="text" list="f-clients"' + inAttr('cargo', i, 'client') + ' value="' + esc(c.client) + '">', { id: fid('cargo', i, 'client'), priv: f.owner }) +
         U.field('向客户收 $', '<input type="number" min="0" step="10"' + inAttr('cargo', i, 'bill') + ' value="' + esc(c.bill) + '">', { id: fid('cargo', i, 'bill'), priv: f.owner }) +
-        '</div></div>';
+        '</div></details></div>';
     }).join('');
-    html += U.panel('货物：这趟车带哪些货', (lines || '<div class="note sun">' + ic('info') + '<div>还没有货物。从待配载订单里选最快；也可以手工加一行。</div></div>') +
+    html += U.panel('货物', lines +
       '<datalist id="f-clients">' + (f.owner === 'AGS' ? Object.keys(TS.CLIENTS).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') : '') + '</datalist>' +
-      '<div class="addrow">' + U.btn('从待配载订单选货' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加一行', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>',
-      { icon: 'box', sub: '第 3 步 · Manifest' });
-
-    /* 4 what the truck costs: never shown to the other company */
-    html += U.panel('成本', '<div class="fgrid">' +
-      U.field('干线费用 $', '<input type="number" id="f-linehaul" min="0" step="50" data-in="form-set" data-k="linehaul" value="' + esc(f.linehaul) + '" placeholder="付给卡车公司的整车费用">', { id: 'f-linehaul' }) +
-      U.field('付款备注', '<input type="text" id="f-payNote" data-in="form-set" data-k="payNote" value="' + esc(f.payNote) + '" placeholder="例如 月结">', { id: 'f-payNote' }) + '</div>',
-      { icon: 'dollar', sub: '可以稍后再填', right: U.priv(f.owner), cls: 'internal' });
+      '<div class="addrow">' + U.btn('从订单里选' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>', { step: 3 });
 
     if (f.tried && issues.length) html += '<div class="note err" id="f-issues">' + ic('alert') + '<div><b>还差这几处：</b><ul>' + issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
-    html += '<div class="formbar">' + U.btn('取消', 'go', { to: f.id ? '#/trip/' + f.id : '#/board' }, 'ghost') + '<span class="sp"></span>' + U.btn('保存草稿', 'form-save', { mode: 'draft' }, '') +
-      U.btn('完成录入', 'form-save', { mode: 'ready' }, '', 'check') + U.btn('完成并发布共享空间', 'form-save', { mode: 'publish' }, 'primary', 'share') + '</div></div>';
+    html += '<div class="formbar">' + U.btn('保存草稿', 'form-save', { mode: 'draft' }, 'ghost') + '<span class="sp"></span>' + U.btn('保存', 'form-save', { mode: 'ready' }, '', 'check') + U.btn('保存并发布空位', 'form-save', { mode: 'publish' }, 'primary', 'share') + '</div></div>';
 
     /* the picture beside the form */
-    html += '<aside class="formside"><div class="sticky">' + U.panel('装载预览', (t.cargo.length ? U.loadPanel(t, lp, { drag: 'form', noBasis: true }) :
-      '<div class="trailer-box">' + U.trailer(lp) + '<div class="loadstats"><div class="ls good"><span>空车</span><b class="num">' + lp.cap + '</b><small>板位</small></div></div></div>'),
-      { icon: 'grid', right: U.viewToggle(), sub: lp.free > 0 ? '预计还能放 ' + lp.free + ' 板' : '已经装满' }) +
-      (t.stops.length > 1 ? U.panel('时间表', U.stops(t) + '<p class="basis">' + ic('info') + '<span>' + R.timeText + '</span></p>', { icon: 'clock', sub: co + ' · ' + E.veh(t).short }) : '') + '</div></aside></div></div>';
+    html += '<aside class="formside"><div class="sticky">' + U.panel('装载图', (t.cargo.length ? U.loadPanel(t, lp, { drag: 'form' }) :
+      '<div class="trailer-box">' + U.trailer(lp) + '<div class="loadstats"><div class="ls good"><span>空车</span><b class="num">' + lp.cap + '</b><small>板位</small></div></div></div>'), { right: U.viewToggle() }) +
+      (t.stops.length > 1 ? U.panel('', '<details class="why"><summary>时间表</summary>' + U.stops(t) + '</details>', {}) : '') + '</div></aside></div></div>';
     return html;
   };
 
@@ -239,13 +231,13 @@
   A['form-pick-open'] = function () {
     var role = S.role(), f = V.form;
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
-    U.modal({ title: '从待配载订单选货', icon: 'inbox', wide: true,
-      body: pool.length ? '<p class="lead">勾选要放上这趟车的订单。路线里没有的卸货点会自动加上。</p><div class="tablewrap"><table class="tbl"><thead><tr><th></th><th>订单</th><th>货</th><th>去向</th><th>备货</th></tr></thead><tbody>' +
+    U.modal({ title: '从订单里选', icon: 'inbox', wide: true,
+      body: pool.length ? '<div class="rows">' +
         pool.map(function (x) {
           var b = x.b, c = S.bookingCargo(b);
-          return '<tr><td><input type="checkbox" class="f-pick" value="' + b.id + '" aria-label="选择 ' + b.id + '"></td><td><b>' + b.id + '</b><small>' + esc(b.ref || '') + '</small></td><td>' + b.pallets + ' 板<small>' + esc(b.desc || '') + '</small></td><td>' +
-            esc(E.locLabel(c.to)) + (c.to !== b.to ? '<small>订单终点 ' + esc(E.locLabel(b.to)) + '</small>' : '') + '</td><td>' + (c.readyAt != null ? E.dt(c.readyAt) : U.readyText(b)) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<div class="note">' + ic('okc') + '<div>本站现在没有等着配车的订单。</div></div>',
+          return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small><span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
+            (c.to !== b.to ? '<span>这一段到 ' + TS.LOCS[c.to].code + '</span>' : '') + '<span>' + (c.readyAt != null ? E.dt(c.readyAt) : U.readyText(b)) + '</span></small></div></label>';
+        }).join('') + '</div>' : '<p class="quietline">' + ic('okc') + '没有等着配车的订单</p>',
       foot: U.btn('取消', 'layer-close') + (pool.length ? U.btn('放上这趟车', 'form-pick', {}, 'primary', 'check') : '') });
   };
   A['form-pick'] = function () {
@@ -260,7 +252,7 @@
       if (!f.stops.some(function (s) { return s.kind === 'drop' && s.loc; })) { f.tried = true; TS.app.render(); U.toast('草稿也至少要有一个卸货点。', { tone: 'warn' }); return; }
     } else if (issues.length) {
       f.tried = true; TS.app.render();
-      U.toast('还差 ' + issues.length + ' 处没填好，见页面下方。', { tone: 'warn' });
+      U.toast('还差 ' + issues.length + ' 处没填好。', { tone: 'warn' });
       A.jump(null, null, 'f-issues');
       return;
     }
@@ -277,7 +269,7 @@
     V.form = null;
     TS.app.go('#/trip/' + trip.id);
     if (mode === 'publish') A['publish-open'](null, null, trip.id);
-    else U.toast(mode === 'draft' ? trip.id + ' 已保存为草稿。' : trip.id + ' 已录入，预计还能放 ' + E.loadPlan(trip).free + ' 板。下一步：发布共享空间，或直接确认。');
+    else U.toast(mode === 'draft' ? trip.id + ' 已保存为草稿。' : trip.id + ' 已保存，还能放 ' + E.loadPlan(trip).free + ' 板。');
   };
   /* dragging a line on the form's floor plan: called by the app with the line and the gap it was dropped in */
   P.formReorder = function (cargoId, toIndex) {
@@ -295,40 +287,39 @@
     var trip = S.trip(id || el.getAttribute('data-trip'));
     if (!trip || !S.can(S.role().id, 'publish', trip)) { U.toast('这趟车现在不能发布。', { tone: 'warn' }); return; }
     var lp = E.loadPlan(trip), free = lp.freeAll, day = E.tripDay(trip);
-    if (free < 1) { U.toast('这趟车已经装满，没有可以共享的空位。可以直接确认车次。', { tone: 'warn' }); return; }
+    if (free < 1) { U.toast('这趟车已经装满。', { tone: 'warn' }); return; }
     var reserve = Math.min(2, Math.max(0, free - 1)), dl = Math.max(S.now() + 30, trip.stops[0].arrive - 120);
     var other = TS.CO[TS.other(trip.owner)].name;
-    U.modal({ title: '发布可共享空间 · ' + trip.id, icon: 'share',
+    U.modal({ title: '发布空位 · ' + trip.id, icon: 'share',
       body: '<input type="hidden" id="pb-trip" value="' + trip.id + '"><input type="hidden" id="pb-free" value="' + free + '">' +
-        '<div class="note sun">' + ic('info') + '<div><b>这趟车预计还能放 ' + free + ' 板</b>（标准板，估算）。发布后 ' + other + ' ' + trip.branch + ' 站的运营就能看到这趟车并提交搭车申请；没发布前对方看不到。</div></div>' +
-        '<div class="fgrid">' +
-        U.field('开放给对方申请', U.stepper('pb-open', Math.max(0, free - reserve), 0, free), { hint: '板位' }) +
-        U.field('自己预留', U.stepper('pb-reserve', reserve, 0, free), { hint: '留给还没到的货，不开放' }) +
-        U.field('申请截止日期', '<select id="pb-day">' + U.dayOpts(E.dayOf(dl), Math.min(0, day)) + '</select>', { id: 'pb-day' }) +
-        U.field('申请截止时间', '<input type="time" id="pb-time" value="' + hm(dl) + '">', { id: 'pb-time', hint: '默认是装车前 2 小时' }) +
-        U.field('对方可以加站吗', '<label class="check"><input type="checkbox" id="pb-pick" checked>允许到对方仓库加提货</label><label class="check"><input type="checkbox" id="pb-drop">允许在同一站就近加送货点</label>', { wide: true, hint: '没勾选的，对方仍可以申请，但系统会标成「需要人工确认」。' }) +
-        U.field('给对方的说明', '<input type="text" id="pb-note" placeholder="例如 固定班次，18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div><div id="pb-msg"></div>',
+        '<p class="lead">预计还能放 <b>' + free + ' 板</b><em class="est">估算</em>，发布后 ' + other + ' 就能申请。</p><div class="fgrid">' +
+        U.field('开放几板', U.stepper('pb-open', Math.max(0, free - reserve), 0, free), {}) +
+        U.field('自己预留', U.stepper('pb-reserve', reserve, 0, free), {}) +
+        U.field('申请截止', '<div class="two"><select id="pb-day" aria-label="申请截止日期">' + U.dayOpts(E.dayOf(dl), Math.min(0, day)) + '</select><input type="time" id="pb-time" value="' + hm(dl) + '" aria-label="申请截止时间"></div>', { wide: true }) + '</div>' +
+        '<details class="more-d"><summary>更多（可选）</summary><div class="fgrid">' +
+        U.field('加站', '<label class="check"><input type="checkbox" id="pb-pick" checked>可以到对方仓库提货</label><label class="check"><input type="checkbox" id="pb-drop">可以就近加送货点</label>', { wide: true }) +
+        U.field('说明', '<input type="text" id="pb-note" placeholder="例如 18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div></details><div id="pb-msg"></div>',
       foot: U.btn('取消', 'layer-close') + U.btn('发布', 'publish-do', {}, 'primary', 'share') });
   };
   A['publish-do'] = function () {
     var id = U.val('pb-trip'), free = Number(U.val('pb-free')), open = Number(U.val('pb-open')) || 0, reserve = Number(U.val('pb-reserve')) || 0;
     var msg = document.getElementById('pb-msg'), trip = S.trip(id);
     function bad(t) { msg.innerHTML = '<div class="note err">' + ic('alert') + '<div>' + t + '</div></div>'; }
-    if (open < 1) return bad('至少开放 1 个板位；不想共享的话，关掉这个窗口点「直接确认」。');
+    if (open < 1) return bad('至少开放 1 板。');
     if (open + reserve > free) return bad('开放 ' + open + ' + 预留 ' + reserve + ' 超过了剩余的 ' + free + ' 个板位。');
     var deadline = U.toMin(U.val('pb-time') || '12:00', Number(U.val('pb-day')));
     if (deadline > trip.stops[0].arrive) return bad('申请截止时间要早于装车时间（' + E.dt(trip.stops[0].arrive) + '）。');
     S.publish(id, { positions: open, reserve: reserve, deadline: deadline, allowPickup: U.val('pb-pick'), allowDrop: U.val('pb-drop'), note: (U.val('pb-note') || '').trim() });
     U.closeLayer(); TS.app.render();
-    U.handoff(id + ' 已发布：开放 ' + open + ' 个板位。' + TS.CO[TS.other(trip.owner)].name + ' 现在可以申请。', { role: TS.opsRole(TS.other(trip.owner)), branch: trip.branch }, '#/trip/' + id);
+    U.handoff(id + ' 已发布，开放 ' + open + ' 板。', { role: TS.opsRole(TS.other(trip.owner)), branch: trip.branch }, '#/trip/' + id);
   };
   A['confirm-trip'] = function (el) {
     var id = el.getAttribute('data-trip'), trip = S.trip(id);
     if (!S.can(S.role().id, 'confirm', trip)) return;
     S.confirmTrip(id); U.closeLayer(); TS.app.render();
-    U.toast(id + ' 已确认，装卸任务已下发给仓库和司机。');
+    U.toast(id + ' 已确认，任务已发给仓库和司机。');
   };
-  A['unpublish'] = function (el) { var id = el.getAttribute('data-trip'); S.unpublish(id); TS.app.render(); U.toast(id + ' 已撤回共享，对方不再看到这趟车。'); };
+  A['unpublish'] = function (el) { var id = el.getAttribute('data-trip'); S.unpublish(id); TS.app.render(); U.toast(id + ' 已撤回共享。'); };
 
   /* ================================================================ apply page */
   function blankApply(trip, role) {
@@ -352,11 +343,10 @@
   P.feeGuess = feeGuess;
   P.apply = function (tripId) {
     var role = S.role(), trip = S.trip(tripId);
-    if (!trip || !S.canSee(role.id, trip)) return '<div class="page">' + U.empty('lock', '找不到这趟车', '它可能还没有发布，或者不经过你所在的站。', U.btn('返回工作台', 'go', { to: role.home }, 'primary')) + '</div>';
+    if (!trip || !S.canSee(role.id, trip)) return '<div class="page">' + U.empty('lock', '找不到这趟车', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
     var q = S.activeReq(tripId), revising = !!q && S.can(role.id, 'revise', trip), can = revising || S.can(role.id, 'apply', trip);
     if (!can) {
-      var why = role.kind !== 'ops' ? '只有运营可以提交搭车申请。' : role.co === trip.owner ? '这是你们自己的车，直接在车次页加货就行。' : q ? '这趟车已经有一个申请在处理，等它有结果后才能再申请。'
-        : trip.status !== 'open' ? '这趟车现在不是「可申请」状态。' : '搭车申请由货物出发站的办公室提交：这趟车不在 ' + role.branch + ' 站装货。';
+      var why = role.kind !== 'ops' ? '只有运营可以申请。' : role.co === trip.owner ? '这是你们自己的车，直接加货就行。' : q ? '已经有一个申请在处理。' : trip.status !== 'open' ? '它现在不开放申请。' : '由 ' + trip.branch + ' 站申请。';
       return '<div class="page">' + U.empty('info', '现在不能申请这趟车', why, U.btn('回到车次', 'go', { to: '#/trip/' + tripId }, 'primary')) + '</div>';
     }
     if (!V.apply || V.apply.trip !== tripId || (revising && V.apply.req !== q.id)) {
@@ -370,49 +360,39 @@
     var relay = bk && c.to !== bk.to && TS.LOCS[c.to].type === 'wh' && TS.LOCS[c.to].co === bk.co;
     var pool = revising ? [] : P.todoBookings(role).filter(function (x) { return !x.st.req; });
 
-    var html = '<div class="page"><header class="pagehead"><div><a class="back" href="#/trip/' + tripId + '">' + ic('left') + '回到 ' + tripId + '</a>' +
-      '<h1>' + ic('send') + (revising ? '修改搭车申请' : '申请搭车') + '<small>' + tripId + ' · ' + owner + ' 的车</small></h1>' +
-      '<p>' + U.lane(trip) + ' · ' + E.dayName(day) + ' ' + hm(trip.stops[0].arrive) + ' 开始装车 · ' + E.veh(trip).short + '。填好货物，右边马上告诉你能不能搭、为什么。</p></div></header>';
-    if (revising && q.note) html += '<div class="note warn">' + ic('alert') + '<div><b>' + owner + ' 要求修改：</b>' + esc(q.note) + '</div></div>';
+    var html = '<div class="page"><a class="back" href="#/trip/' + tripId + '">' + ic('left') + tripId + '</a><header class="pagehead"><h1>' + (revising ? '修改申请' : '申请搭车') + '<small>' + E.lane(trip) + ' · ' + E.dayName(day) + ' ' + hm(trip.stops[0].arrive) + '</small></h1></header>';
+    if (revising && q.note) html += '<div class="note warn">' + ic('alert') + '<div><b>' + owner + '：</b>' + esc(q.note) + '</div></div>';
     html += '<div class="formgrid"><div class="formcol">';
 
-    html += U.panel('你的货', (bk ? '<div class="note">' + ic('inbox') + '<div>来自订单 <b>' + bk.id + '</b>' + (bk.ref ? ' · ' + esc(bk.ref) : '') + '，字段已经带过来了。</div></div>'
-      : pool.length ? '<div class="fgrid">' + U.field('从待配载订单带入', '<select id="ap-bk" data-in="apply-bk"><option value="">不带入，直接填</option>' + U.opts(pool.map(function (x) {
-        return [x.b.id, x.b.id + ' · ' + x.b.pallets + ' 板 → ' + E.locLabel(x.st.next.to) + (x.b.ref ? ' · ' + x.b.ref : '')]; }), '') + '</select>', { id: 'ap-bk', wide: true, hint: '选了就不用再填一遍' }) + '</div>' : '') +
+    html += U.panel('你的货', (bk ? '<p class="quietline">' + ic('inbox') + '订单 ' + bk.id + (bk.ref ? ' · ' + esc(bk.ref) : '') + '</p>'
+      : pool.length ? U.field('从订单带入', '<select id="ap-bk" data-in="apply-bk"><option value="">直接填</option>' + U.opts(pool.map(function (x) {
+        return [x.b.id, x.b.id + ' · ' + x.b.pallets + ' 板 → ' + E.locLabel(x.st.next.to)]; }), '') + '</select>', { id: 'ap-bk', wide: true }) : '') +
       '<div class="fgrid">' +
       U.field('板数', U.stepper('ap-pallets', Number(c.pallets) || 1, 1, 26, 'data-in="apply-set" data-k="pallets"'), {}) +
-      U.field('板型', '<select id="ap-ptype" data-in="apply-set" data-k="ptype">' + U.opts(TS.PALLET_ORDER.map(function (k) { return [k, TS.PALLETS[k].name + ' ' + TS.PALLETS[k].size + ' in']; }), c.ptype) + '</select>', { id: 'ap-ptype' }) +
+      U.field('送到', '<select id="ap-to" data-in="apply-set" data-k="to">' + U.destOpts(role.co, c.to, { first: first, not: role.branch }) + '</select>', { id: 'ap-to' }) +
+      U.field('备货', U.seg('apply-win', 'win', [['', '不限'], ['am', '上午'], ['pm', '下午'], ['eve', '晚上']], c.win || ''), { hint: !c.win && c.readyAt != null ? E.dt(c.readyAt) + ' 备好' : '' }) +
+      U.field('结算 ' + U.q(TS.SETTLE[c.settle].desc), U.seg('apply-settle', 'settle', [['bill', 'BILL'], ['pay', 'PAY trucker']], c.settle), {}) + '</div>' +
+      '<details class="more-d"><summary>更多（可选）</summary><div class="fgrid">' +
       U.field('重量 lbs', '<input type="number" id="ap-weight" min="0" step="50" data-in="apply-set" data-k="weight" value="' + esc(c.weight) + '" placeholder="不填按 ' + R.defaultLbs + ' lbs/板">', { id: 'ap-weight' }) +
+      U.field('板型', '<select id="ap-ptype" data-in="apply-set" data-k="ptype">' + U.opts(TS.PALLET_ORDER.map(function (k) { return [k, TS.PALLETS[k].name + ' ' + TS.PALLETS[k].size + ' in']; }), c.ptype) + '</select>', { id: 'ap-ptype' }) +
       U.field('货物要求', '<label class="check"><input type="checkbox" id="ap-stack" data-in="apply-set" data-k="stackable"' + (c.stackable ? ' checked' : '') + '>可堆叠</label><label class="check"><input type="checkbox" id="ap-fragile" data-in="apply-set" data-k="fragile"' + (c.fragile ? ' checked' : '') + '>易碎</label>', {}) +
-      U.field('提货仓', '<input type="text" value="' + esc(E.locLabel(c.from)) + '" disabled>', { hint: '你所在站的仓库' }) +
-      U.field('卸货点', '<select id="ap-to" data-in="apply-set" data-k="to">' + U.destOpts(role.co, c.to, { first: first, not: role.branch }) + '</select>', { id: 'ap-to' }) +
-      U.field('货什么时候备好', U.seg('apply-win', 'win', [['', '不限'], ['am', '上午'], ['pm', '下午'], ['eve', '晚上']], c.win || ''),
-        { hint: c.win ? E.dayName(c.day != null ? c.day : day) + ' ' + hm(TS.WINDOWS[c.win].from) + ' 起' : c.readyAt != null ? '订单上写的是 ' + E.dt(c.readyAt) : '车辆 ' + E.dayName(day) + ' ' + hm(trip.stops[0].arrive) + ' 开始装车' }) +
+      U.field('议定金额 $', '<input type="number" id="ap-quote" min="0" step="10" data-in="apply-set" data-k="quote" value="' + esc(c.quote) + '" placeholder="留空按规则算">', { id: 'ap-quote' }) +
       U.field('运单号 / 参考号', '<input type="text" id="ap-ref" data-in="apply-set" data-k="ref" value="' + esc(c.ref) + '">', { id: 'ap-ref' }) +
-      U.field('货物', '<input type="text" id="ap-desc" data-in="apply-set" data-k="desc" value="' + esc(c.desc) + '" placeholder="例如 末端派送包裹">', { id: 'ap-desc', wide: true }) + '</div>' +
-      (relay ? '<div class="note sun">' + ic('route') + '<div><b>这一段只到 ' + TS.hubOf(c.to) + ' 站。</b>订单的终点仍是 ' + esc(E.locLabel(bk.to)) + '；到站后，' + TS.hubOf(c.to) + ' 站的同事会在「待配载」里看到剩下的一段。</div></div>' : ''),
-      { icon: 'box', sub: '对方只会看到板数、板型、重量和去向' });
-
-    html += U.panel('结算与备注', '<div class="fgrid">' +
-      U.field('怎么结算', U.seg('apply-settle', 'settle', [['bill', 'BILL', TS.SETTLE.bill.desc], ['pay', 'PAY trucker', TS.SETTLE.pay.desc]], c.settle), { hint: TS.SETTLE[c.settle].desc }) +
-      U.field('议定金额 $', '<input type="number" id="ap-quote" min="0" step="10" data-in="apply-set" data-k="quote" value="' + esc(c.quote) + '" placeholder="没谈过就留空，按规则算">', { id: 'ap-quote', hint: '双方已经谈好价时填' }) +
-      U.field('给 ' + owner + ' 的备注', '<input type="text" id="ap-note" data-in="apply-set" data-k="note" value="' + esc(c.note) + '" placeholder="例如 货在 3 号门，到了找 Rosa">', { id: 'ap-note', wide: true }) + '</div>' +
-      '<div class="feeline"><span>预计搭车费</span><b class="num">' + E.usd(fee.amount) + '</b><small>' + esc(fee.formula) + (fee.quoted ? '' : ' · 估算，按实际装车板数结算') + '</small></div>', { icon: 'dollar' });
-
-    html += U.panel('内部信息', '<div class="fgrid">' +
-      U.field('客户', '<input type="text" id="ap-client" data-in="apply-set" data-k="client" value="' + esc(c.client) + '">', { id: 'ap-client' }) +
-      U.field('向客户收 $', '<input type="number" id="ap-bill" min="0" step="10" data-in="apply-set" data-k="bill" value="' + esc(c.bill) + '">', { id: 'ap-bill' }) +
-      U.field('联系人', '<input type="text" id="ap-contact" data-in="apply-set" data-k="contact" value="' + esc(c.contact) + '">', { id: 'ap-contact' }) + '</div>',
-      { icon: 'lock', right: U.priv(role.co), cls: 'internal', sub: '不会发给 ' + owner });
+      U.field('货物', '<input type="text" id="ap-desc" data-in="apply-set" data-k="desc" value="' + esc(c.desc) + '">', { id: 'ap-desc' }) +
+      U.field('给 ' + owner + ' 的备注', '<input type="text" id="ap-note" data-in="apply-set" data-k="note" value="' + esc(c.note) + '">', { id: 'ap-note', wide: true }) +
+      U.field('客户', '<input type="text" id="ap-client" data-in="apply-set" data-k="client" value="' + esc(c.client) + '">', { id: 'ap-client', priv: role.co }) +
+      U.field('向客户收 $', '<input type="number" id="ap-bill" min="0" step="10" data-in="apply-set" data-k="bill" value="' + esc(c.bill) + '">', { id: 'ap-bill', priv: role.co }) +
+      U.field('联系人', '<input type="text" id="ap-contact" data-in="apply-set" data-k="contact" value="' + esc(c.contact) + '">', { id: 'ap-contact', priv: role.co }) + '</div></details>' +
+      (relay ? '<p class="soft">' + ic('route') + ' 这一段到 ' + TS.hubOf(c.to) + '，剩下的由 ' + TS.hubOf(c.to) + ' 站接着配车。</p>' : '') +
+      '<div class="feeline"><span>预计搭车费</span><b class="num">' + E.usd(fee.amount) + '</b>' + (fee.quoted ? '' : '<em class="est">估算</em>') + U.q(fee.formula) + '</div>', {});
 
     html += '<div class="formbar">' + U.btn('取消', 'go', { to: '#/trip/' + tripId }, 'ghost') + '<span class="sp"></span>' +
-      (ev.level === 'no' ? '<span class="soft">明显不匹配，不能提交。调整板数、去向，或换一趟车。</span><button type="button" class="btn primary" disabled>' + ic('send') + '提交申请</button>'
-        : U.btn(revising ? '重新提交' : ev.level === 'review' ? '提交申请（需要对方人工确认）' : '提交申请', 'apply-submit', {}, 'primary', 'send')) + '</div></div>';
+      (ev.level === 'no' ? '<button type="button" class="btn primary" disabled>' + ic('send') + '提交申请</button>'
+        : U.btn(revising ? '重新提交' : '提交申请', 'apply-submit', {}, 'primary', 'send')) + '</div></div>';
 
-    html += '<aside class="formside"><div class="sticky">' + U.panel('能不能搭', U.verdict(ev) + U.impact(ev) + U.reasons(ev), { icon: 'spark', sub: '系统按空间、路线、时间、装卸顺序核对' }) +
-      U.panel('加上你的货以后', U.loadPanel(trip, ev.lp, { noBasis: true, dim: function (x) { return x.id !== '__new'; } }), { icon: 'grid', right: U.viewToggle() }) +
-      U.panel('路线变化', U.map(trip, { stops: ev.plan.stops, extra: [ev.cargo] }) + U.mapLegend(ev.plan.addPickup || ev.plan.addDrop, trip.stops.some(function (s) { return s.kind === 'via'; })) +
-        U.stops(trip, { stops: ev.plan.stops, extra: [ev.cargo] }), { icon: 'route' }) + '</div></aside></div></div>';
+    html += '<aside class="formside"><div class="sticky">' + U.panel('', U.verdict(ev) + '<details class="why"' + (ev.level === 'ok' ? '' : ' open') + '><summary>判断依据</summary>' + U.impact(ev) + U.reasons(ev) + '</details>' +
+      U.loadPanel(trip, ev.lp, { dim: function (x) { return x.id !== '__new'; }, toggle: true }) +
+      '<details class="why"><summary>路线变化</summary>' + U.map(trip, { stops: ev.plan.stops, extra: [ev.cargo] }) + U.stops(trip, { stops: ev.plan.stops, extra: [ev.cargo] }) + '</details>', {}) + '</div></aside></div></div>';
     return html;
   };
   var APPLY_LIVE = { pallets: 1, ptype: 1, weight: 1, stackable: 1, fragile: 1, to: 1, quote: 1 };
@@ -435,6 +415,6 @@
     var q = a.req ? S.reviseRequest(a.req, cargo) : S.submitRequest(a.trip, cargo);
     V.apply = null;
     TS.app.go('#/trip/' + trip.id + '?f=share');
-    U.handoff((a.req ? '已重新提交申请 ' : '已提交搭车申请 ') + q.id + '：' + q.cargo.pallets + ' 板 → ' + E.locLabel(q.cargo.to) + '。等 ' + TS.CO[trip.owner].name + ' 审批。', S.nextStep(trip), '#/trip/' + trip.id + '?f=share');
+    U.handoff((a.req ? '已重新提交，等 ' : '已提交，等 ') + TS.CO[trip.owner].name + ' 审批。', S.nextStep(trip), '#/trip/' + trip.id + '?f=share');
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,18 +1,13 @@
-/* The workbench: what an operator does all day, top to bottom. ① 收单: paste a message, it becomes a booking.
-   ② 配车: every booking still waiting for a truck, with the best truck one click away. ③ 跟车: every trip that
-   concerns this station, each saying whose turn it is. */
+/* What an operator uses all day, one small page per step. 首页: what is waiting for you, and today's trucks.
+   ① Inbound Order: what came in, turned into bookings. ② 配车: every booking without a truck, next to the best truck
+   for it; and the requests to share. ③ 车次: the trips of this station. (④ 结算 is in 64-money.js.) */
 (function (root) {
   'use strict';
   var TS = root.TS = root.TS || {};
   var E = TS.E, S = TS.S, U = TS.U, V = TS.V, ic = TS.icon, esc = U.esc;
   var P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
+  var CLOSED = { done: 1, canceled: 1 };
 
-  /* ------------------------------------------------------------------ hero */
-  function hello() { var h = Math.floor(((S.now() % 1440) + 1440) % 1440 / 60); return h < 12 ? '上午好' : h < 18 ? '下午好' : '晚上好'; }
-  function stat(icon, n, label, sub, act) {
-    return '<' + (act ? 'button type="button" ' + act : 'div') + ' class="stat">' + '<span class="tile-ic">' + ic(icon) + '</span>' +
-      '<b class="num">' + n + '</b><span class="l">' + label + '</span><small>' + sub + '</small></' + (act ? 'button' : 'div') + '>';
-  }
   /* the bookings whose next leg starts at this station and has no truck yet */
   P.todoBookings = function (role) {
     if (role.kind !== 'ops') return [];
@@ -22,56 +17,92 @@
       .filter(function (x) { return x.st.next && x.st.status !== 'canceled' && TS.hubOf(x.st.next.from) === role.branch; })
       .sort(function (a, c) { return (rank(a) - rank(c)) || (when(a) - when(c)); });
   };
-  P.hero = function (trips) {
-    var role = S.role(), tasks = S.tasksFor(role.id), b = role.branch ? TS.BRANCHES[role.branch] : null, ops = role.kind === 'ops';
-    var today = trips.filter(function (t) { return E.tripDay(t) === 0 && t.status !== 'canceled'; });
-    var mineOut = today.filter(function (t) { return role.branch && t.branch === role.branch; }).length;
-    var canApply = trips.filter(function (t) { return S.can(role.id, 'apply', t); });
-    var openPos = canApply.reduce(function (n, t) { return n + E.openPositions(t); }, 0);
-    var road = trips.filter(function (t) { return t.status === 'transit'; });
-    var late = road.filter(function (t) { return t.delayMin > 0; }).length;
-    var waiting = trips.filter(function (t) { var n = S.nextStep(t); return n && !n.wait && !S.mine(n) && TS.ROLES[n.role].co && TS.ROLES[n.role].co !== role.co; }).length;
-    var todo = P.todoBookings(role), toPlan = todo.filter(function (x) { return !x.st.req; }).length;
-
-    var turn;
-    if (tasks.length) {
-      turn = '<div class="turn"><div class="turn-h"><span class="you big">' + ic('spark') + '轮到你处理 ' + tasks.length + ' 件</span>' +
-        (tasks.length > 3 ? '<a href="#/tasks">查看全部 ' + ic('chevron') + '</a>' : '') + '</div>' +
-        tasks.slice(0, 3).map(function (t) {
-          var trip = S.trip(t.trip), d = E.due(t.due, S.now());
-          return '<div class="turn-row"><span class="tile-ic sun">' + ic(U.taskIcon(t)) + '</span><div class="g"><b>' + esc(t.title) + '</b>' +
-            '<small><a href="#/trip/' + t.trip + '">' + t.trip + ' · ' + esc(E.lane(trip)) + '</a><span class="' + (d.late ? 'late' : '') + '">截止 ' + E.dt(t.due) + ' · ' + d.text + '</span></small></div>' +
-            '<div class="a">' + U.taskActs(t) + '</div></div>';
-        }).join('') + '</div>';
-    } else {
-      turn = '<div class="turn calm">' + ic('sun') + '<span><b>现在没有等你处理的事。</b>' +
-        (ops ? '有新货就粘贴到下面的收单框，或者发起一趟车。' : '有新任务时会出现在这里和右上角的通知里。') + '</span></div>';
+  /* what came in at this station and is not a booking yet: messages first, then the rows of the sheet or the TMS */
+  P.inboundRows = function (role) {
+    if (role.kind !== 'ops') return [];
+    var refs = {}, raws = {};
+    S.get().bookings.forEach(function (b) { if (b.ref) refs[b.ref] = 1; if (b.raw) raws[b.raw] = 1; });
+    return TS.MSG_ROWS.filter(function (r) { return r.co === role.co && r.hub === role.branch && !raws[r.raw]; }).map(function (r) { return Object.assign({ src: 'ai' }, r); })
+      .concat((role.co === 'AGS' ? TS.SHEET_ROWS : TS.TMS_ROWS).filter(function (r) { return r.hub === role.branch && !refs[r.ref]; })
+        .map(function (r) { return Object.assign({ src: role.co === 'AGS' ? 'sheet' : 'api' }, r); }));
+  };
+  /* how much is waiting at each step, for the navigation and the tiles */
+  P.counts = function (role) {
+    var tasks = S.tasksFor(role.id, 'open'), n = {};
+    function count(types) { return tasks.filter(function (t) { return types.indexOf(t.type) >= 0; }).length; }
+    n.task = tasks.length;
+    n.req = count(['approve_request', 'revise_request']);
+    n.bill = count(['issue_bill', 'confirm_bill', 'settle_bill']);
+    n.cw = count(['cw_push']);
+    n.money = n.bill + n.cw;
+    if (role.kind === 'ops') {
+      n.inbound = P.inboundRows(role).filter(function (r) { return !r.hold; }).length;
+      n.pool = P.todoBookings(role).filter(function (x) { return !x.st.req; }).length;
+      n.plan = n.pool + n.req;
     }
-    return '<section class="hero"><div class="hero-main"><p class="hi">' + hello() + '，' + esc(role.person.split(' ')[0]) + '</p>' +
-      '<h1>' + esc(role.base) + (b ? '<span class="at">' + ic('pin') + b.id + ' ' + b.name + '站</span>' : '<span class="at">' + ic('globe') + '全部站点</span>') + '</h1>' +
-      '<p class="sub">' + E.dateFull(0) + ' · 演示时间 ' + E.hm(S.now()) + ' ' + TS.CFG.tz + ' · ' + esc(role.desc) + '</p>' + turn + '</div>' +
-      '<div class="hero-stats">' +
-      (ops ? stat('inbox', toPlan, '待配载订单', todo.length > toPlan ? '另有 ' + (todo.length - toPlan) + ' 票等对方回复' : toPlan ? '下面第 2 步一键配车' : '都已经配好车', 'data-act="jump" data-to="pool"')
-        : stat('cal', today.length, '今天发车', role.branch ? '其中 ' + mineOut + ' 趟从本站出发' : '全部站点')) +
-      (ops ? stat('share', openPos, '可搭的空位', canApply.length ? canApply.length + ' 趟对方的车开放中' : '对方暂时没有开放的车', 'data-act="board-set" data-k="space" data-v="1"')
-        : stat('share', trips.filter(function (t) { return t.status === 'open'; }).length, '开放共享中', '等待搭车申请')) +
-      stat('truck', road.length, '运输中', late ? late + ' 趟有晚点' : '都在正点') +
-      stat('users', waiting, '等对方处理', waiting ? '点车次可以提醒对方' : '没有卡在对方的事') + '</div></section>';
+    n.trips = S.visibleTrips(role.id).filter(function (t) { return !CLOSED[t.status]; }).length;
+    return n;
+  };
+  P.tabs = function (list, cur) {
+    return '<nav class="tabs">' + list.filter(Boolean).map(function (t) {
+      return '<a href="' + t[1] + '" class="' + (t[0] === cur ? 'on' : '') + '"' + (t[0] === cur ? ' aria-current="page"' : '') + '>' + t[2] + (t[3] ? '<i>' + t[3] + '</i>' : '') + '</a>';
+    }).join('') + '</nav>';
+  };
+  function page(cls, title, right, tip) {
+    return '<div class="page ' + cls + '"><header class="pagehead"><h1>' + title + (tip ? ' ' + U.q(tip) : '') + '</h1>' + (right ? '<div class="a">' + right + '</div>' : '') + '</header>';
+  }
+  function block(title, n, body, right) {
+    return '<section class="block"><h2>' + title + (n != null ? '<i class="cnt">' + n + '</i>' : '') + (right ? '<span class="sp"></span>' + right : '') + '</h2>' + body + '</section>';
+  }
+  function quiet(text) { return '<p class="quietline">' + ic('okc') + text + '</p>'; }
+
+  /* ================================================================== 首页 */
+  P.turnRow = function (t, o) {
+    var trip = S.trip(t.trip), d = E.due(t.due, S.now()), mine = S.mine(t), r = S.seatOf(t);
+    return '<div class="row' + (mine ? ' mine' : '') + '"><span class="tile-ic ' + (mine ? 'sun' : '') + '">' + ic(U.taskIcon(t)) + '</span><div class="g"><b>' + esc(t.title) + '</b>' +
+      '<small><a href="#/trip/' + t.trip + '">' + t.trip + '</a><span>' + esc(E.lane(trip)) + '</span>' + (mine ? '' : '<span>' + r.label + '</span>') + '<span class="' + (d.late ? 'late' : '') + '">' + (d.late ? d.text : '截止 ' + E.dt(t.due)) + '</span></small></div>' +
+      '<div class="a">' + (mine ? U.taskActs(t) : o && o.nudge ? U.btn('提醒', 'nudge', { task: t.id }, 'small', 'bell') : '') + '</div></div>';
+  };
+  /* one truck, one line: where it goes, how it stands, who has the next move */
+  P.tripRow = function (t) {
+    var n = S.nextStep(t), mine = S.mine(n), lp = E.loadPlan(t), late = t.delayMin && t.status === 'transit';
+    return '<a class="row trip" href="#/trip/' + t.id + '"><span class="when"><b>' + E.hm(t.stops[0].arrive) + '</b><small>' + E.dayName(E.tripDay(t)) + '</small></span>' +
+      '<div class="g"><b>' + U.lane(t) + '</b><small><span>' + t.id + '</span>' + U.co(t.owner) + '<span>' + (lp.free > 0 ? '还能放 ' + lp.free + ' 板' : '已装满') + '</span></small></div>' +
+      '<span class="st">' + U.status(t) + (late ? '<small class="late">晚 ' + t.delayMin + ' 分钟</small>' : S.openExceptions(t).length ? '<small class="late">有异常</small>' : '') + '</span>' +
+      '<span class="nx' + (mine ? ' mine' : '') + '">' + (n ? (mine ? '轮到你' : '等 ' + S.seatOf(n).label) : '') + '</span>' + ic('chevron') + '</a>';
+  };
+  P.home = function () {
+    var role = S.role();
+    if (role.kind !== 'ops') return P.trips();
+    var c = P.counts(role), tasks = S.tasksFor(role.id), b = TS.BRANCHES[role.branch];
+    var live = S.visibleTrips(role.id).filter(function (t) { return !CLOSED[t.status]; }).sort(function (x, y) { return x.stops[0].arrive - y.stops[0].arrive; });
+    var today = live.filter(function (t) { return E.tripDay(t) <= 0; });
+    if (today.length < 3) today = live.slice(0, 4);
+    function tile(n, href, label, num) {
+      return '<a class="ft" href="' + href + '"><span class="stepno">' + n + '</span><span class="l">' + label + '</span><b class="num' + (num ? '' : ' zero') + '">' + (num || 0) + '</b></a>';
+    }
+    var html = page('home', b.id + ' ' + b.name + '站', U.btn('发起车次', 'go', { to: '#/new' }, 'primary', 'plus'));
+    html += '<nav class="flowtiles">' + tile(1, '#/inbound', 'Inbound Order', c.inbound) + tile(2, '#/plan', '待配车', c.pool) + tile(3, '#/trips', '进行中的车', c.trips) + tile(4, '#/billing', '待结算', c.money) + '</nav>';
+    html += block('轮到你', tasks.length, tasks.length ? '<div class="rows">' + tasks.slice(0, 4).map(P.turnRow).join('') + '</div>' : quiet('都处理完了'),
+      tasks.length > 4 ? '<a href="#/tasks">全部 ' + ic('chevron') + '</a>' : '');
+    html += block('今天的车', null, today.length ? '<div class="rows">' + today.slice(0, 5).map(P.tripRow).join('') + '</div>' : quiet('今天没有车'), '<a href="#/trips">全部 ' + ic('chevron') + '</a>');
+    return html + '</div>';
   };
 
-  /* ------------------------------------------------- ① 收单: the message box */
+  /* ========================================================= ① Inbound Order */
   function examples(role) {
     var out = [], other = TS.CO[TS.other(role.co)].name, me = TS.CO[role.co].name;
     var open = S.visibleTrips(role.id).filter(function (t) { return S.can(role.id, 'apply', t); });
     var near = open.filter(function (t) { return E.drops(t).some(function (s) { return TS.LOCS[s.loc].type === 'st'; }); })[0];
     var far = open.filter(function (t) { return E.drops(t).some(function (s) { return TS.LOCS[s.loc].type === 'wh'; }); })[0];
     var hub = far ? TS.hubOf(E.drops(far)[E.drops(far).length - 1].loc) : (role.branch === 'ORD' ? 'LAX' : 'ORD');
-    out.push('Lane ' + role.branch + ' to ' + hub + ', Alex, 4 skids / 1000 kgs, ready ' + E.md(far ? E.tripDay(far) : 1) + ' Morning / Afternoon / Evening, Client: Sunrise Trading, ' + other.toUpperCase() + ': BILL / PAY trucker');
+    var en = TS.I18N && TS.I18N.lang === 'en';
     if (near) {
-      var d = E.drops(near)[0];
-      out.push((E.tripDay(near) === 0 ? '今晚' : '明天') + ' ' + me + ' 有 3 板货，从 ' + role.branch + ' 仓出发送到 ' + TS.LOCS[d.loc].code + ' 站，看看能不能搭现有的车');
+      var code = TS.LOCS[E.drops(near)[0].loc].code, tonight = E.tripDay(near) === 0;
+      out.push(en ? me + ' has 3 pallets ' + (tonight ? 'tonight' : 'tomorrow') + ', from ' + role.branch + ' warehouse to ' + code + ' station, can it ride a truck we have?'
+        : (tonight ? '今晚' : '明天') + ' ' + me + ' 有 3 板货，从 ' + role.branch + ' 仓出发送到 ' + code + ' 站，看看能不能搭现有的车');
     }
-    out.push('今晚 ' + me + ' 有 3 板货，从 ' + role.branch + ' 仓库出发，要送到某站，看看能不能搭现有的车。');
+    out.push('Lane ' + role.branch + ' to ' + hub + ', Alex, 4 skids / 1000 kgs, ready ' + E.md(far ? E.tripDay(far) : 1) + ' Morning / Afternoon / Evening, Client: Sunrise Trading, ' + other.toUpperCase() + ': BILL / PAY trucker');
     return out;
   }
   /* what was read, with the answers the person has clicked laid over it */
@@ -85,112 +116,97 @@
     return p;
   };
   function slot(k, v, cls) { return '<div class="slot ' + (cls || '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; }
+  /* the trucks this freight could go on, best first: a line each, the reasons behind a click */
+  function candidates(role, p) {
+    var req = E.reqFromParsed(p), list = E.match(S.visibleTrips(role.id), req, { now: S.now() });
+    if (!list.length) return '<p class="quietline">' + ic('info') + '现在没有合适的车，先生成订单。</p>';
+    return '<div class="rows">' + list.slice(0, 3).map(function (m, i) {
+      var t = m.trip, L = m.own ? { tone: 'ok', label: '自己的车', icon: 'truck' } : E.LEVELS[m.level], d = { trip: t.id };
+      var act = m.own ? U.btn('加入', 'ai-assign', d, 'small primary', 'plus') : m.level === 'ok' ? U.btn('申请', 'ai-quick', d, 'small primary', 'send') : m.level === 'review' ? U.btn('查看', 'ai-apply', d, 'small primary', 'right') : '';
+      var why = m.own ? '' : '<details class="why"><summary>' + (m.level === 'no' ? '为什么不行' : '判断依据') + '</summary>' + U.reasons(m.ev) + '</details>';
+      return '<div class="row cand ' + (m.own ? 'ok' : m.level) + '"><span class="when"><b>' + E.hm(t.stops[0].arrive) + '</b><small>' + E.dayName(E.tripDay(t)) + '</small></span><div class="g"><b>' + U.lane(t) + '</b><small><span>' + t.id + '</span>' + U.co(t.owner) +
+        U.pill(L.tone, L.label, L.icon) + (i === 0 && m.level !== 'no' ? '<span class="tag sun">最合适</span>' : '') + '</small>' + why + '</div><div class="a">' + (m.own || m.level === 'no' ? '' : U.btn('装载图', 'ai-apply', d, 'small')) + act + '</div></div>';
+    }).join('') + '</div>';
+  }
   function aiResult(role) {
-    var p = P.aiRead(), res = V.ai.res, html = '';
-    var wrongCo = p.owner !== role.co, wrongHub = p.fromHub !== role.branch;
-    var open = p.missing.length + (p.unclear.win ? 1 : 0) + (p.unclear.settle ? 1 : 0);
-    var ask = '<span class="ask">' + ic('help') + '待确认</span>';
-    html += '<div class="ai-read"><h3>' + ic('check') + '读到的信息' + (res.by === 'openai' ? '<span class="tag ok">' + ic('spark') + 'OpenAI · ' + esc(res.model || '') + '</span>' : '<span class="tag">本地规则</span>') + '</h3>' +
-      (res.note ? '<div class="note warn">' + ic('alert') + '<div>' + esc(res.note) + '</div></div>' : '') + '<div class="slots">' +
-      slot('谁的货', U.co(p.owner)) +
-      slot('板数', p.pallets != null ? p.pallets + ' 板' + (p.ptype !== 'std' ? ' · ' + TS.PALLETS[p.ptype].name : '') : ask, p.pallets == null ? 'q' : '') +
-      slot('从', esc(E.locLabel(p.from))) +
-      slot('到', p.to ? esc(E.locLabel(p.to)) : ask, p.to ? '' : 'q') +
-      slot('哪天', p.day != null ? E.dayName(p.day) + '（' + E.md(p.day) + '）' : '<span class="soft">没写 · 不限</span>') +
-      slot('备货时段', p.win ? TS.WINDOWS[p.win].label + ' ' + E.hm(TS.WINDOWS[p.win].from) + ' 起' : p.readyAt != null ? E.dt(p.readyAt) : p.unclear.win ? ask : '<span class="soft">没写</span>', p.unclear.win ? 'q' : '') +
-      (p.dueBy != null ? slot('最晚送达', E.dt(p.dueBy)) : '') +
-      slot('重量', p.weight != null ? E.num(p.weight) + ' lbs' : '<span class="soft">按 ' + TS.RULES.defaultLbs + ' lbs/板</span>') +
-      slot('堆叠', p.stackable == null ? '<span class="soft">没写 · 按不可叠</span>' : p.stackable ? '可堆叠' : '不可堆叠') +
-      slot('结算', p.settle ? TS.SETTLE[p.settle].short + (p.pay != null ? ' ' + E.usd(p.pay) : '') : p.unclear.settle ? ask : '<span class="soft">没写 · 默认 BILL</span>', p.unclear.settle ? 'q' : '') +
-      (p.contact ? slot('联系人', esc(p.contact)) : '') +
-      (p.client ? slot('客户' + ic('lock'), esc(p.client), 'int') : '') + '</div>';
-
-    /* what it has to ask before the booking is complete */
-    var qs = '';
-    if (p.missing.indexOf('pallets') >= 0) {
-      qs += '<div class="q"><b>有几板货？</b><span class="seg">' + [1, 2, 3, 4, 6, 8, 10].map(function (n) { return '<button type="button" data-act="ai-pick" data-k="pallets" data-v="' + n + '">' + n + ' 板</button>'; }).join('') + '</span></div>';
+    var p = P.aiRead(), res = V.ai.res, ask = '<span class="ask">?</span>';
+    var wrongCo = p.owner !== role.co, wrongHub = p.fromHub !== role.branch, qs = '';
+    var html = (res.note ? '<div class="note warn">' + ic('alert') + '<div>' + esc(res.note) + '</div></div>' : '') + '<div class="slots">' +
+      slot('板数', p.pallets != null ? p.pallets + ' 板' : ask, p.pallets == null ? 'q' : '') +
+      slot('从 → 到', TS.LOCS[p.from].code + ' → ' + (p.to ? TS.LOCS[p.to].code : ask), p.to ? '' : 'q') +
+      slot('备货', p.win ? (p.day != null ? E.dayName(p.day) + ' ' : '') + TS.WINDOWS[p.win].label : p.unclear.win ? (p.day != null ? E.dayName(p.day) + ' ' : '') + ask : p.readyAt != null ? E.dt(p.readyAt) : p.day != null ? E.dayName(p.day) : '不限', p.unclear.win ? 'q' : '') +
+      slot('重量', p.weight != null ? E.num(p.weight) + ' lbs' : '按 ' + TS.RULES.defaultLbs + ' lbs/板') +
+      slot('结算', p.settle ? TS.SETTLE[p.settle].short + (p.pay != null ? ' ' + E.usd(p.pay) : '') : p.unclear.settle ? ask : 'BILL', p.unclear.settle ? 'q' : '') +
+      (p.dueBy != null ? slot('最晚送达', E.dt(p.dueBy)) : '') + (p.contact ? slot('联系人', esc(p.contact)) : '') + (p.client ? slot('客户', esc(p.client)) : '') + '</div>';
+    if (p.missing.indexOf('pallets') >= 0) qs += '<div class="q"><b>几板货？</b><span class="seg">' + [1, 2, 3, 4, 6, 8, 10].map(function (n) { return '<button type="button" data-act="ai-pick" data-k="pallets" data-v="' + n + '">' + n + '</button>'; }).join('') + '</span></div>';
+    if (p.missing.indexOf('to') >= 0) qs += '<div class="q"><b>送到哪一站？</b><select data-in="ai-pick" data-k="to" aria-label="目的地">' + U.destOpts(p.owner, '', { blank: '请选择', not: p.fromHub }) + '</select></div>';
+    if (p.unclear.win) qs += '<div class="q"><b>什么时候备好？</b><span class="seg">' + ['am', 'pm', 'eve'].map(function (k) { return '<button type="button" data-act="ai-pick" data-k="win" data-v="' + k + '">' + TS.WINDOWS[k].label + '</button>'; }).join('') + '</span></div>';
+    if (p.unclear.settle) qs += '<div class="q"><b>怎么结算？</b><span class="seg">' + ['bill', 'pay'].map(function (k) { return '<button type="button" data-act="ai-pick" data-k="settle" data-v="' + k + '" data-tip="' + esc(TS.SETTLE[k].desc) + '">' + TS.SETTLE[k].short + '</button>'; }).join('') + '</span></div>';
+    if (qs) html += '<div class="ai-ask">' + qs + '</div>';
+    if (wrongCo || wrongHub) {
+      var co = p.owner, name = TS.CO[co].name;
+      return html + '<div class="note warn">' + ic('info') + '<div>' + (wrongCo ? '这是 ' + name + ' 的货，由 ' + name + ' 录入。' : '这批货从 ' + p.fromHub + ' 站出发，由 ' + p.fromHub + ' 站录入。') + '<div class="a">' +
+        U.btn(wrongCo ? '切换到 ' + name + ' 运营' : '切换到 ' + p.fromHub + ' 站', 'seat', { role: wrongCo ? TS.opsRole(co) : role.id, branch: p.fromHub, keep: 1 }, 'small primary', 'swap') + '</div></div></div>';
     }
-    if (p.missing.indexOf('to') >= 0) {
-      qs += '<div class="q"><b>' + (p.unclear.to ? '「某站」是哪一站？' : '送到哪一站？') + '</b><select data-in="ai-pick" data-k="to" aria-label="目的地">' +
-        U.destOpts(p.owner, '', { blank: '请选择目的地', not: p.fromHub }) + '</select></div>';
-    }
-    if (p.unclear.win) {
-      qs += '<div class="q"><b>货什么时候备好？</b><span class="seg">' + ['am', 'pm', 'eve'].map(function (k) {
-        return '<button type="button" data-act="ai-pick" data-k="win" data-v="' + k + '">' + TS.WINDOWS[k].label + ' ' + TS.WINDOWS[k].en + '</button>';
-      }).join('') + '</span></div>';
-    }
-    if (p.unclear.settle) {
-      qs += '<div class="q"><b>这一票怎么结算？</b><span class="seg">' + ['bill', 'pay'].map(function (k) {
-        return '<button type="button" data-act="ai-pick" data-k="settle" data-v="' + k + '" data-tip="' + esc(TS.SETTLE[k].desc) + '">' + TS.SETTLE[k].label + '</button>';
-      }).join('') + '</span></div>';
-    }
-    if (qs) html += '<div class="ai-ask"><h4>' + ic('help') + '还差 ' + open + ' 项，点一下就行</h4>' + qs + '</div>';
-    if (p.notes.length) html += '<ul class="ai-notes">' + p.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
-    if (!wrongCo && !wrongHub) {
-      html += '<div class="ai-save">' + (p.missing.length ? '<button type="button" class="btn" disabled>' + ic('inbox') + '先补全，再生成订单</button>'
-        : U.btn('只生成订单，稍后配车', 'ai-save', {}, '', 'inbox')) + '<small>订单会进入第 2 步「待配载」。</small></div>';
-    }
-    html += '</div>';
-
-    /* the trucks it could go on */
-    html += '<div class="ai-out"><h3>' + ic('truck') + '现在就配车</h3>';
-    if (wrongCo) {
-      html += '<div class="note warn">' + ic('info') + '<div><b>这句话写的是 ' + TS.CO[p.owner].name + ' 的货。</b>你现在是 ' + esc(role.label) + '，订单由货主一方录入。' +
-        '<div class="a">' + U.btn('切换到 ' + TS.CO[p.owner].name + ' 运营', 'seat', { role: TS.opsRole(p.owner), branch: p.fromHub, keep: 1 }, 'small primary', 'swap') + '</div></div></div>';
-    } else if (wrongHub) {
-      html += '<div class="note warn">' + ic('info') + '<div><b>这批货从 ' + p.fromHub + ' 站出发。</b>你现在在 ' + role.branch + ' 站；出发站的办公室负责收单和配车。' +
-        '<div class="a">' + U.btn('切换到 ' + p.fromHub + ' 站', 'seat', { role: role.id, branch: p.fromHub, keep: 1 }, 'small primary', 'swap') + '</div></div></div>';
-    } else if (p.missing.length) {
-      html += '<div class="note">' + ic('info') + '<div>先补上左边还差的信息，系统再去找车。</div></div>';
-    } else {
-      var req = E.reqFromParsed(p), list = E.match(S.visibleTrips(role.id), req, { now: S.now() });
-      if (!list.length) {
-        html += '<div class="note">' + ic('info') + '<div><b>现在没有合适的车。</b>没有从 ' + p.fromHub + ' 站出发、能带上这批货的车次' + (p.day != null ? '（' + E.dayName(p.day) + '）' : '') + '。可以先生成订单，有车时再配；或者自己发起一趟。</div></div>';
-      }
-      list.slice(0, 4).forEach(function (m, i) {
-        var t = m.trip, day = E.tripDay(t);
-        var head = '<div class="cand-h"><b class="tid">' + t.id + '</b>' + U.lane(t) + U.co(t.owner, '的车') + '<span class="sp"></span>';
-        var when = '<p class="when">' + ic('clock') + E.dayName(day) + ' ' + E.hm(t.stops[0].arrive) + ' 开始装车 · ' + E.veh(t).short + (i === 0 && m.level !== 'no' ? '<span class="tag sun">' + ic('spark') + '最合适</span>' : '') + '</p>';
-        if (m.own) {
-          html += '<div class="cand own">' + head + U.pill('accent', '你们自己的车', 'truck') + '</div>' + when +
-            '<p class="sum">这趟车本来就去 ' + esc(E.locLabel(req.to)) + '，还能放 ' + m.lp.freeAll + ' 板。直接加上去，不用申请，也没有搭车费。</p>' +
-            '<div class="a">' + U.btn('加入这趟车', 'ai-assign', { trip: t.id }, 'small primary', 'plus') + U.btn('打开车次', 'go', { to: '#/trip/' + t.id }, 'small ghost') + '</div></div>';
-          return;
-        }
-        var L = E.LEVELS[m.level], ev = m.ev, rs = ev.reasons.filter(function (r) { return r.lv !== 'ok'; });
-        if (!rs.length) rs = ev.reasons.filter(function (r) { return ['space', 'route', 'pickup', 'ready'].indexOf(r.k) >= 0; });
-        var acts = m.level === 'ok' ? U.btn('一键申请搭车', 'ai-quick', { trip: t.id }, 'small primary', 'send') + U.btn('先看装载图', 'ai-apply', { trip: t.id }, 'small')
-          : m.level === 'review' ? U.btn('看装载图并申请', 'ai-apply', { trip: t.id }, 'small primary', 'right')
-            : U.btn('看看为什么', 'ai-apply', { trip: t.id }, 'small');
-        html += '<div class="cand ' + m.level + '">' + head + U.pill(L.tone, L.label, L.icon) + '</div>' + when +
-          '<p class="sum">' + esc(ev.summary) + ' 预计 ' + E.dt(ev.plan.etaDest) + ' 到 ' + esc(E.locLabel(req.to)) + '。</p>' +
-          '<div class="reasons">' + rs.slice(0, 4).map(function (r) {
-            return '<div class="reason ' + r.lv + '">' + ic(r.lv === 'ok' ? 'check' : r.lv === 'review' ? 'alert' : 'x') + '<b>' + r.title + '</b><span>' + esc(r.text) + '</span></div>';
-          }).join('') + '</div><div class="a">' + acts + U.btn('打开车次', 'go', { to: '#/trip/' + t.id }, 'small ghost') + '</div></div>';
-      });
-    }
-    return html + '</div>';
+    if (p.missing.length) return html;
+    return html + '<div class="a">' + U.btn('生成订单', 'ai-save', {}, 'primary', 'check') + '</div><h3 class="mini-h">或者直接配车</h3>' + candidates(role, p);
   }
   P.aiBox = function () {
-    var role = S.role(), ai = V.ai, st = TS.AI.st;
-    var mode = st.configured ? '<i class="dot ok"></i>已连接 OpenAI · ' + esc(st.model) : '<i class="dot"></i>本地规则 · 点这里接入 OpenAI';
-    var html = '<section class="ai' + (ai.res ? ' has' : '') + '" id="inbox"><div class="ai-top"><span class="stepno">1</span><div class="g"><h2>收单：把消息变成订单</h2>' +
-      '<p>把客户或同事发来的消息原样粘贴进来，中文、英文、“Lane LAX to ORD, 4 skids…” 都可以。系统拆成字段、追问缺的信息，并告诉你哪趟车能带、为什么。</p></div>' +
-      '<button type="button" class="linkbtn" data-act="ai-settings" data-tip="AI 设置：接入或更换 OpenAI API Key">' + mode + '</button></div>' +
-      '<div class="ai-in"><textarea id="ai-text" data-keep="1" rows="2" placeholder="例如：Lane ' + role.branch + ' to ' + (role.branch === 'ORD' ? 'LAX' : 'ORD') + ', 4 skids / 1000 kgs, ready ' + E.md(1) + ' Morning, Client: …" aria-label="粘贴或输入一条订货消息">' + esc(ai.text) + '</textarea>' +
-      '<button type="button" class="btn primary" data-act="ai-run" data-tip="快捷键 Ctrl + Enter">' + ic('spark') + '读取</button></div>' +
-      '<div class="chips"><span>试试：</span>' + examples(role).map(function (t) {
-        return '<button type="button" class="chip" data-act="ai-chip" data-text="' + esc(t) + '" data-tip="' + esc(t) + '">' + esc(t.length > 46 ? t.slice(0, 44) + '…' : t) + '</button>';
-      }).join('') + (ai.res ? '<button type="button" class="chip x" data-act="ai-clear">' + ic('x') + '清空</button>' : '') + '</div>';
-    if (ai.busy) html += '<div class="busy"><i class="spin"></i>' + (st.configured ? '正在请 OpenAI 读这条消息，然后核对每趟车的空间、路线和时间…' : '正在读这条消息，并核对每趟车的空间、路线和时间…') + '</div>';
+    var role = S.role(), ai = V.ai, ex = examples(role);
+    var html = '<section class="ai" id="inbox"><div class="ai-in"><textarea id="ai-text" data-keep="1" rows="2" placeholder="把客户消息粘贴到这里" aria-label="粘贴客户消息">' + esc(ai.text) + '</textarea>' +
+      '<button type="button" class="btn primary" data-act="ai-run">' + ic('spark') + '读取</button></div>' +
+      '<div class="ai-foot">' + (ai.res ? '<button type="button" class="linkbtn" data-act="ai-clear">' + ic('x') + '清空</button>'
+        : ex.map(function (t, i) { return '<button type="button" class="linkbtn" data-act="ai-chip" data-text="' + esc(t) + '" data-tip="' + esc(t) + '">示例 ' + (i + 1) + '</button>'; }).join('')) +
+      '<span class="sp"></span><button type="button" class="linkbtn faint" data-act="ai-settings">' + ic('sliders') + (TS.AI.st.configured ? 'OpenAI' : 'AI 设置') + '</button></div>';
+    if (ai.busy) html += '<div class="busy"><i class="spin"></i>正在读取…</div>';
     else if (ai.res) html += '<div class="ai-res">' + aiResult(role) + '</div>';
     return html + '</section>';
+  };
+  function inboundRow(r) {
+    var msg = r.src === 'ai';
+    return '<div class="row"><span class="tile-ic">' + ic(msg ? 'msg' : r.src === 'sheet' ? 'table' : 'link') + '</span><div class="g"><b' + (msg ? ' class="msg"' : '') + '>' + (msg ? esc(r.raw) : r.pallets + ' 板 · ' + r.hub + ' → ' + TS.LOCS[r.to].code) + '</b>' +
+      '<small><span>' + r.no + '</span><span>' + (msg ? esc(r.from) : TS.BK_SRC[r.src]) + '</span>' + (msg ? '' : '<span>' + esc(r.ref) + '</span>') + '</small></div><div class="a">' +
+      (msg ? U.btn('读取', 'ai-chip', { text: r.raw }, 'small primary', 'spark') : r.hold ? '<span class="tag">' + ic('clock') + '待放行</span>' : U.btn('转成订单', 'ib-convert', { no: r.no }, 'small primary', 'right')) + '</div></div>';
+  }
+  P.inbound = function () {
+    var role = S.role(), rows = P.inboundRows(role), ready = rows.filter(function (r) { return r.src !== 'ai' && !r.hold; });
+    var made = S.bookingsFor(role.id).filter(function (b) { return b.branch === role.branch; }).sort(function (a, c) { return c.at - a.at || (a.id < c.id ? 1 : -1); });
+    var html = page('', 'Inbound Order', U.btn('手动新建', 'bk-new', {}, '', 'plus'), '新进来的单先到这里：客户消息、' + (role.co === 'AGS' ? TS.CFG.sheet : 'TMS') + '，或手动录入。确认后转成订单（Booking），再去配车。');
+    html += P.aiBox();
+    html += block('新进来的', rows.length, rows.length ? '<div class="rows">' + rows.map(inboundRow).join('') + '</div>' : quiet('都转成订单了'),
+      ready.length > 1 ? U.btn('全部转成订单', 'ib-all', {}, 'small', 'check') : '');
+    if (made.length) {
+      html += block('已转成订单', null, '<div class="rows">' + made.slice(0, 4).map(function (b) {
+        var s = TS.BK_STATUS[S.bookingState(b).status];
+        return '<button type="button" class="row slim" data-act="bk-open" data-bk="' + b.id + '"><b class="tid">' + b.id + '</b><div class="g">' + b.pallets + ' 板 · ' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</div>' + U.pill(s.tone, s.label) + '</button>';
+      }).join('') + '</div>', '<a href="#/bookings">全部订单 ' + ic('chevron') + '</a>');
+    }
+    return html + '</div>';
+  };
+  function convert(role, r) {
+    var b = S.createBooking({ ref: r.ref, desc: r.desc, client: r.client || '', pallets: r.pallets, weight: r.weight, from: TS.whOf(role.co, role.branch), to: r.to, day: 0, settle: 'bill' }, { src: r.src });
+    b.inb = r.no;
+    S.save();
+    return b;
+  }
+  A['ib-convert'] = function (el) {
+    var role = S.role(), no = el.getAttribute('data-no'), r = P.inboundRows(role).filter(function (x) { return x.no === no; })[0];
+    if (!r) { TS.app.render(); return; }
+    var b = convert(role, r);
+    TS.app.render();
+    U.toast(no + ' 已转成订单 ' + b.id + '。', { btn: { label: '去配车', act: 'go', data: { to: '#/plan' } } });
+  };
+  A['ib-all'] = function () {
+    var role = S.role(), list = P.inboundRows(role).filter(function (r) { return r.src !== 'ai' && !r.hold; });
+    list.forEach(function (r) { convert(role, r); });
+    TS.app.render();
+    U.toast(list.length + ' 单已转成订单。', { btn: { label: '去配车', act: 'go', data: { to: '#/plan' } } });
   };
 
   function resetAi() { V.ai = { text: '', busy: false, res: null, pick: {}, bk: null }; var t = document.getElementById('ai-text'); if (t) t.value = ''; }
   A['ai-run'] = function () {
     var el = document.getElementById('ai-text'), text = el ? el.value.trim() : '', role = S.role();
-    if (!text) { U.toast('先粘贴或写一条消息，比如有几板货、从哪个站、送到哪里。', { tone: 'warn' }); if (el) el.focus(); return; }
+    if (!text) { U.toast('先粘贴一条消息。', { tone: 'warn' }); if (el) el.focus(); return; }
     V.ai = { text: text, busy: true, res: null, pick: {}, bk: null };
     TS.app.render();
     var t0 = Date.now();
@@ -198,7 +214,7 @@
       setTimeout(function () { if (V.ai.text !== text || !V.ai.busy) return; V.ai.busy = false; V.ai.res = res; TS.app.render(); }, Math.max(0, 450 - (Date.now() - t0)));
     });
   };
-  A['ai-chip'] = function (el) { var t = document.getElementById('ai-text'); if (t) t.value = el.getAttribute('data-text'); A['ai-run'](); };
+  A['ai-chip'] = function (el) { var t = document.getElementById('ai-text'); if (t) t.value = el.getAttribute('data-text'); A['ai-run'](); A.jump(null, null, 'inbox'); };
   A['ai-clear'] = function () { resetAi(); TS.app.render(); };
   A['ai-pick'] = function (el) {
     var v = el.tagName === 'SELECT' ? el.value : el.getAttribute('data-v');
@@ -218,8 +234,7 @@
   A['ai-save'] = function () {
     var b = bookingFromAi();
     resetAi(); TS.app.render();
-    U.toast('已生成订单 ' + b.id + '，在第 2 步「待配载」里。');
-    A.jump(null, null, 'pool');
+    U.toast('已生成订单 ' + b.id + '。', { btn: { label: '去配车', act: 'go', data: { to: '#/plan' } } });
   };
   A['ai-apply'] = function (el) { var b = bookingFromAi(), id = el.getAttribute('data-trip'); resetAi(); P.applyFrom(b, id); };
   A['ai-quick'] = function (el) { var b = bookingFromAi(), id = el.getAttribute('data-trip'); resetAi(); P.quickApply(b, id); };
@@ -228,26 +243,22 @@
   /* connecting OpenAI: the key goes to the local server, which keeps it in its .env file; the page never stores it */
   A['ai-settings'] = function () {
     var st = TS.AI.st, body;
-    var sent = '<div class="note">' + ic('lock') + '<div><b>发出去的只有这一句话。</b>连接后，你在收单框里写的这条消息，加上你的公司和站点、今天的日期、站点代码表，会发给 OpenAI 用来拆字段；车次、装载、价格、客户资料都不会发。空间、路线、时间和费用仍由系统自己的规则计算，结果可以核对。</div></div>';
+    var sent = '<p class="soft">' + ic('lock') + ' 发给 OpenAI 的只有这一句话、公司、站点和日期。Key 只存在本机服务端。</p>';
     if (!st.server) {
-      var shared = !!TS.CFG.standalone;
-      body = '<div class="note sun">' + ic('info') + '<div><b>现在用的是本地规则。</b>' + (shared ? '这是分享版：一个直接打开就能用的文件，不连接任何服务，所以这里不填 API Key。' : '这个页面是直接打开的文件，没有服务端，所以不能安全地保存 API Key。') +
-        '本地规则已经能读懂常见的中文和 Lane 格式消息。</div></div>' + (shared
-        ? '<h4 class="sect">正式接入 OpenAI 的方式</h4><ol class="gsteps"><li>API Key 只放在服务端，不放在浏览器里，也不写进这个文件。</li>' +
-          '<li>项目文件夹里的本地版带一个只在本机运行的小服务端：双击 <b>start-local.bat</b>，在这个对话框里粘贴 Key 就接上了。</li><li>接上后收单框由 OpenAI 来读消息；没网或出错时自动退回本地规则。</li></ol>'
-        : '<h4 class="sect">接入 OpenAI 的步骤</h4><ol class="gsteps"><li>打开项目文件夹，双击 <b>start-local.bat</b>（电脑上需要装有 Node.js）。它会启动一个只在本机运行的小服务端，并自动打开页面。</li>' +
-          '<li>回到这个对话框，粘贴 OpenAI API Key，点「保存并测试」。</li><li>之后收单框就由 OpenAI 来读消息；没网或出错时自动退回本地规则。</li></ol>') + sent;
+      body = '<p class="lead">现在用本地规则读消息，常见的中文和 Lane 格式都能读。</p>' + (TS.CFG.standalone
+        ? '<p class="soft">' + ic('lock') + ' 这是分享版，不连接任何服务。正式系统里 API Key 只放在服务端。</p>'
+        : '<p class="soft">要用 OpenAI：双击项目文件夹里的 <b>start-local.bat</b>，再回到这里粘贴 Key。</p>');
       U.modal({ title: 'AI 设置', icon: 'spark', body: body, foot: U.btn('知道了', 'layer-close', {}, 'primary') });
       return;
     }
     body = '<div class="note ' + (st.configured ? 'ok' : 'sun') + '">' + ic(st.configured ? 'okc' : 'info') + '<div>' + (st.configured
-      ? '<b>已连接 OpenAI。</b>模型 ' + esc(st.model) + ' · Key 结尾 ' + esc(st.keyHint) + (st.fromEnv ? ' · 来自系统环境变量' : ' · 保存在本机服务端的 .env 文件')
-      : '<b>还没有连接。</b>现在用本地规则读消息。粘贴 Key 后由 OpenAI 来读，句子写得再随意也能拆对。') + '</div></div>' +
+      ? '<b>已连接 OpenAI。</b>模型 ' + esc(st.model) + ' · Key 结尾 ' + esc(st.keyHint) + (st.fromEnv ? ' · 来自系统环境变量' : '')
+      : '<b>还没有连接。</b>现在用本地规则读消息。') + '</div></div>' +
       '<div class="fgrid">' +
       U.field('OpenAI API Key', '<input type="password" id="ai-key" autocomplete="off" spellcheck="false" placeholder="' + (st.configured ? '已保存；要更换就粘贴新的 Key' : 'sk-…') + '"' + (st.fromEnv ? ' disabled' : '') + '>',
-        { id: 'ai-key', wide: true, hint: 'Key 只发给本机的服务端并写进它的 .env 文件，不保存在浏览器里，也不会再显示出来。' }) +
+        { id: 'ai-key', wide: true }) +
       U.field('模型', '<input type="text" id="ai-model" value="' + esc(st.model) + '" spellcheck="false"' + (st.fromEnv ? ' disabled' : '') + '>',
-        { id: 'ai-model', wide: true, hint: '读一句话用小模型就够了；填你的账号可用的模型名。' }) + '</div>' +
+        { id: 'ai-model', wide: true }) + '</div>' +
       '<div id="ai-msg"></div>' + sent;
     U.modal({ title: 'AI 设置', icon: 'spark', body: body,
       foot: (st.configured && !st.fromEnv ? U.btn('移除 Key', 'ai-key-remove', {}, 'ghost danger') : '') + '<span class="sp"></span>' + U.btn('关闭', 'layer-close') +
@@ -257,7 +268,7 @@
   function aiTest() {
     aiMsg('', '正在测试连接…');
     TS.AI.test().then(function (j) {
-      if (j.ok) { aiMsg('ok', '连接成功，模型 ' + j.model + ' 可用。现在收单框由 OpenAI 来读消息。'); TS.AI.refresh().then(function () { TS.app.render(); }); }
+      if (j.ok) { aiMsg('ok', '连接成功，模型 ' + j.model + ' 可用。'); TS.AI.refresh().then(function () { TS.app.render(); }); }
       else aiMsg('err', j.error || '测试没有通过。');
     });
   }
@@ -273,52 +284,44 @@
     });
   };
   A['ai-key-remove'] = function () {
-    TS.AI.removeKey().then(function (j) { U.closeLayer(); TS.app.render(); U.toast(j.ok ? '已移除 Key，收单框改回本地规则。' : (j.error || '没有移除成功。'), j.ok ? {} : { tone: 'warn' }); });
+    TS.AI.removeKey().then(function (j) { U.closeLayer(); TS.app.render(); U.toast(j.ok ? '已移除 Key，改回本地规则。' : (j.error || '没有移除成功。'), j.ok ? {} : { tone: 'warn' }); });
   };
 
-  /* ------------------------------------------ ② 配车: bookings waiting for a truck */
-  P.pool = function () {
-    var role = S.role(), todo = P.todoBookings(role), ready = todo.filter(function (x) { return !x.st.req && P.bestFor(x.b, role); });
-    var html = '<section class="pool" id="pool"><div class="bar-h"><span class="stepno">2</span><h2>配车：待配载的订单<small>' + todo.length + ' 票</small></h2><span class="sp"></span>' +
-      (ready.length > 1 ? U.btn('按建议一键配车（' + ready.length + ' 票）', 'bk-auto-open', {}, 'primary', 'spark') : '') +
-      U.btn('新建订单', 'bk-new', {}, '', 'plus') + '<a class="btn ghost" href="#/bookings">全部订单' + ic('chevron') + '</a></div>';
-    if (!todo.length) {
-      html += '<div class="pool-empty">' + ic('okc') + '<span><b>没有等着配车的订单。</b>新消息粘贴到上面的收单框；Tracking Sheet 或 TMS 进来的货也会出现在这里。</span></div>';
-    } else {
-      html += '<div class="bk-list">' + todo.slice(0, 6).map(function (x) { return P.bkRow(x.b, { st: x.st }); }).join('') + '</div>' +
-        (todo.length > 6 ? '<a class="more" href="#/bookings">还有 ' + (todo.length - 6) + ' 票，查看全部' + ic('chevron') + '</a>' : '');
-    }
-    return html + '</section>';
+  /* ================================================================ ② 配车 */
+  P.plan = function () {
+    var role = S.role(), todo = P.todoBookings(role), tab = V.q.f === 'req' ? 'req' : 'pool', c = P.counts(role);
+    var ready = todo.filter(function (x) { return !x.st.req && P.bestFor(x.b, role); });
+    if (role.kind !== 'ops') return P.requests();
+    var html = page('', '配车', (tab === 'pool' && ready.length > 1 ? U.btn('一键配车', 'bk-auto-open', {}, 'primary', 'spark') : '') + U.btn('发起车次', 'go', { to: '#/new' }, ready.length > 1 && tab === 'pool' ? '' : 'primary', 'plus')) +
+      P.tabs([['pool', '#/plan', '待配车', todo.length], ['req', '#/plan?f=req', '搭车申请', c.req]], tab);
+    if (tab === 'req') return html + P.requestList(role) + '</div>';
+    return html + (todo.length ? '<div class="rows">' + todo.map(function (x) { return P.bkRow(x.b, { st: x.st }); }).join('') + '</div>' : quiet('没有等着配车的订单')) + '</div>';
   };
 
-  /* --------------------------------------------------------------- filters */
+  /* ================================================================ ③ 车次 */
   A['board-set'] = function (el) {
     var k = el.getAttribute('data-k'), v = el.tagName === 'SELECT' ? el.value : el.getAttribute('data-v');
     if (k === 'space' || k === 'mine') V.board[k] = el.type === 'checkbox' ? el.checked : !V.board[k];
     else V.board[k] = v;
     TS.app.render();
-    if (el.classList.contains('stat')) A.jump(null, null, 'filters');
   };
+  A['board-more'] = function () { V.board.more = !V.board.more; TS.app.render(); };
   A['board-q'] = function (el) { V.board.q = el.value; TS.app.render(); };
-  A['board-reset'] = function () { V.board = { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '' }; TS.app.render(); };
-  /* scroll to a part of the page: used by the tiles and after a step that moves the work on */
+  A['board-reset'] = function () { V.board = { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '', more: V.board.more }; TS.app.render(); };
+  /* scroll to a part of the page */
   A.jump = function (el, ev, id) {
     var t = document.getElementById(id || el.getAttribute('data-to'));
     if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-
   /* the words a trip can be found by: only what this seat may read */
   function hay(t, role) {
     return [t.id, E.codes(t.stops).join(' '), t.stops.map(function (s) { return TS.LOCS[s.loc].name + ' ' + TS.LOCS[s.loc].city; }).join(' '), t.carrier, t.driver, t.truckNo, TS.CO[t.owner].name]
       .concat(E.cargoOf(t).map(function (c) { var v = S.cargoView(role.id, c, t); return (v.ref || '') + ' ' + (v.desc || '') + ' ' + (v.client || ''); })).join(' ').toLowerCase();
   }
   function passes(t, role) {
-    var f = V.board, over = t.status === 'done' || t.status === 'canceled', day = E.tripDay(t), q = (f.q || '').trim().toLowerCase();
+    var f = V.board, q = (f.q || '').trim().toLowerCase();
     if (q) return q.split(/\s+/).every(function (w) { return hay(t, role).indexOf(w) >= 0; });       // a search looks through everything
-    if (f.day === 'near' && over) return false;
-    if (f.day === 'today' && day !== 0) return false;
-    if (f.day === 'tomorrow' && day !== 1) return false;
-    if (f.day === 'over' && !over) return false;
+    if (f.day === 'over' ? !CLOSED[t.status] : CLOSED[t.status]) return false;
     if (f.dir !== 'all' && role.branch && E.dirFor(t, role.branch) !== f.dir) return false;
     if (f.owner !== 'all' && t.owner !== f.owner) return false;
     if (f.status !== 'all' && t.status !== f.status) return false;
@@ -326,59 +329,31 @@
     if (f.mine && !S.mine(S.nextStep(t))) return false;
     return true;
   }
-
-  /* ----------------------------------------------------------------- cards */
   P.card = function (t) {
-    var role = S.role(), lp = E.loadPlan(t), day = E.tripDay(t), last = t.stops[t.stops.length - 1], n = S.nextStep(t), mine = S.mine(n);
-    var open = t.status === 'open' ? E.openPositions(t, lp) : 0, can = S.can(role.id, 'apply', t);
-    var riders = E.riders(t), rp = riders.reduce(function (x, c) { return x + c.pallets; }, 0);
-    var talk = (t.comments || []).filter(function (m) { return !m.parent && !m.resolved && (role.kind === 'ops' || role.kind === 'fin' || m.anchor.indexOf('stop:') === 0); }).length;
-    var share = '';
-    if (t.status === 'open') share = '<span class="tag ok">' + ic('share') + '开放 ' + open + ' 板位 · 截止 ' + E.dt(t.share.deadline) + '</span>';
-    else if (rp) share = '<span class="tag">' + ic('users') + TS.CO[riders[0].owner].name + ' 搭车 ' + rp + ' 板</span>';
-    return '<a class="card' + (mine ? ' mine' : '') + (t.status === 'done' || t.status === 'canceled' ? ' over' : '') + '" href="#/trip/' + t.id + '">' +
-      '<div class="card-top"><span class="tid">' + t.id + '</span>' + U.status(t) + U.flags(t) + '<span class="sp"></span>' + U.co(t.owner, '的车') + '</div>' +
-      '<div class="card-lane">' + U.lane(t) + U.dirTag(t) + '</div>' +
-      '<div class="meta"><span>' + ic('clock') + E.hm(t.stops[0].arrive) + ' 装车 · 预计 ' + E.tRel(last.arrive + (t.delayMin || 0), day) + ' 到 ' + TS.LOCS[last.loc].code + '</span>' +
-      '<span>' + ic('truck') + E.veh(t).short + (t.carrier ? ' · ' + esc(t.carrier) : '') + '</span>' +
-      (talk ? '<span class="talk">' + ic('msg') + talk + ' 条评论待回复</span>' : '') + '</div>' +
-      '<div class="cap">' + U.mini(lp) + '<div class="g"><b>' + (lp.free > 0 ? '预计还能放 ' + lp.free + ' 板' : '已经装满') + '</b>' +
-      '<small>已占 ' + E.pos(lp.used) + '/' + lp.cap + ' 板位' + (lp.reserve ? ' · 预留 ' + lp.reserve : '') + ' · 估算</small></div></div>' +
-      (share || can ? '<div class="card-share">' + share + (can ? '<span class="tag sun">' + ic('spark') + '你可以申请</span>' : '') + '</div>' : '') +
-      U.nextLine(t) + '</a>';
+    var role = S.role(), lp = E.loadPlan(t), n = S.nextStep(t), mine = S.mine(n);
+    return '<a class="card' + (mine ? ' mine' : '') + '" href="#/trip/' + t.id + '"><div class="card-top"><span class="tid">' + t.id + '</span>' + U.co(t.owner) + '<span class="sp"></span>' + U.status(t) + '</div>' +
+      '<div class="card-lane">' + U.lane(t) + '</div><div class="card-sub">' + E.dayName(E.tripDay(t)) + ' ' + E.hm(t.stops[0].arrive) + ' 装车' + U.flags(t) + '</div>' +
+      '<div class="cap">' + U.mini(lp) + '<b>' + (lp.free > 0 ? '还能放 ' + lp.free + ' 板' : '已装满') + '</b></div>' + U.nextLine(t, S.can(role.id, 'apply', t)) + '</a>';
   };
-
-  P.board = function () {
-    var role = S.role(), ops = role.kind === 'ops', f = V.board, q = (f.q || '').trim();
-    var trips = S.visibleTrips(role.id);
-    var list = trips.filter(function (t) { return passes(t, role); }).sort(function (a, b) { return a.stops[0].arrive - b.stops[0].arrive; });
-    var html = '<div class="page">' + P.hero(trips) + (ops ? P.aiBox() + P.pool() : '');
-
-    html += '<section class="boardbar" id="filters"><div class="bar-h">' + (ops ? '<span class="stepno">3</span>' : '') +
-      '<h2>' + (ops ? '跟车：' : '') + (role.branch ? role.branch + ' 站的车次' : '全部站点的车次') + '<small>' + list.length + ' / ' + trips.length + ' 趟</small></h2><span class="sp"></span>' +
-      '<span class="search">' + ic('filter') + '<input type="search" id="board-q" data-in="board-q" value="' + esc(f.q || '') + '" placeholder="搜车次号、运单号、站点、司机…" aria-label="搜索车次"></span>' +
-      (ops ? U.btn('发起车次', 'go', { to: '#/new' }, 'primary', 'plus') : '') + '</div>' +
-      (q ? '<div class="filters"><span class="tag accent">' + ic('filter') + '正在搜索「' + esc(q) + '」，已忽略其它筛选</span>' + U.btn('清除', 'board-reset', {}, 'small ghost', 'x') + '</div>' :
-      '<div class="filters">' +
-      '<label>日期' + U.seg('board-set', 'day', [['near', '进行中'], ['today', '今天'], ['tomorrow', '明天'], ['over', '已结束'], ['all', '全部']], f.day) + '</label>' +
-      (role.branch ? '<label>方向' + U.seg('board-set', 'dir', [['all', '全部'], ['out', '本站出发'], ['in', '到达本站']], f.dir) + '</label>' : '') +
-      '<label>发起方' + U.seg('board-set', 'owner', [['all', '全部'], ['AGS', 'AGS'], ['SPX', 'SpeedX']], f.owner) + '</label>' +
-      '<label>状态<select data-in="board-set" data-k="status">' + U.opts([['all', '全部状态']].concat(TS.FLOW.concat(['canceled']).map(function (k) { return [k, TS.STATUS[k].label]; })), f.status) + '</select></label>' +
-      '<label class="check"><input type="checkbox" data-in="board-set" data-k="space"' + (f.space ? ' checked' : '') + '>有可用空间</label>' +
-      '<label class="check"><input type="checkbox" data-in="board-set" data-k="mine"' + (f.mine ? ' checked' : '') + '>轮到我处理</label>' +
-      '</div>') + '</section>';
-
-    if (!list.length) {
-      html += U.empty('truck', trips.length ? '没有符合条件的车次' : '这个站还没有和你有关的车次',
-        trips.length ? '换一个筛选条件或搜索词试试。' : (ops ? '可以发起本站的第一趟车；对方发布共享车次后也会出现在这里。' : '有车次经过你这里时会出现在这里。'),
-        trips.length ? U.btn('清除筛选', 'board-reset', {}, 'small') : (ops ? U.btn('发起车次', 'go', { to: '#/new' }, 'primary', 'plus') : ''));
-    } else {
-      var groups = {}, order = [];
-      list.forEach(function (t) { var d = E.tripDay(t); if (!groups[d]) { groups[d] = []; order.push(d); } groups[d].push(t); });
-      order.forEach(function (d) {
-        html += '<div class="daygroup"><h3>' + (Math.abs(d) <= 2 ? E.dayName(d) + ' · ' : '') + E.dateFull(d) + '<small>' + groups[d].length + ' 趟</small></h3><div class="cards">' + groups[d].map(P.card).join('') + '</div></div>';
-      });
+  P.trips = function () {
+    var role = S.role(), ops = role.kind === 'ops', f = V.board, q = (f.q || '').trim(), all = S.visibleTrips(role.id), over = f.day === 'over';
+    var list = all.filter(function (t) { return passes(t, role); }).sort(function (a, b) { return over ? b.stops[0].arrive - a.stops[0].arrive : a.stops[0].arrive - b.stops[0].arrive; });
+    var extra = (f.dir !== 'all') + (f.status !== 'all') + !!f.space + !!f.mine;
+    var html = page('', '车次', ops ? U.btn('发起车次', 'go', { to: '#/new' }, 'primary', 'plus') : '');
+    html += '<div class="toolbar">' + U.seg('board-set', 'day', [['near', '进行中'], ['over', '已结束']], over ? 'over' : 'near') +
+      (role.kind === 'ops' || role.kind === 'fin' ? U.seg('board-set', 'owner', [['all', '全部'], ['AGS', 'AGS 的车'], ['SPX', 'SpeedX 的车']], f.owner) : '') + '<span class="sp"></span>' +
+      '<span class="search">' + ic('filter') + '<input type="search" id="board-q" data-in="board-q" value="' + esc(f.q || '') + '" placeholder="搜索" aria-label="搜索车次"></span>' +
+      '<button type="button" class="btn' + (f.more ? ' on' : '') + '" data-act="board-more" aria-expanded="' + (f.more ? 'true' : 'false') + '">' + ic('sliders') + '筛选' + (extra ? '<i class="cnt">' + extra + '</i>' : '') + '</button></div>';
+    if (f.more) {
+      html += '<div class="filters">' + (role.branch ? U.seg('board-set', 'dir', [['all', '全部方向'], ['out', '本站出发'], ['in', '到达本站']], f.dir) : '') +
+        '<select data-in="board-set" data-k="status" aria-label="状态">' + U.opts([['all', '全部状态']].concat(TS.FLOW.concat(['canceled']).map(function (k) { return [k, TS.STATUS[k].label]; })), f.status) + '</select>' +
+        '<label class="check"><input type="checkbox" data-in="board-set" data-k="space"' + (f.space ? ' checked' : '') + '>有空位</label><label class="check"><input type="checkbox" data-in="board-set" data-k="mine"' + (f.mine ? ' checked' : '') + '>轮到我</label></div>';
     }
-    return html + '<p class="basis foot">' + ic('info') + '<span>' + TS.RULES.timeText + ' 板位、路线和时间都是估算，实际以仓库装车和司机反馈为准。</span></p></div>';
+    if (!list.length) return html + U.empty('truck', all.length ? '没有符合条件的车次' : '还没有车次', '', all.length ? U.btn('清除筛选', 'board-reset', {}, 'small') : '') + '</div>';
+    var groups = {}, order = [];
+    list.forEach(function (t) { var d = E.tripDay(t); if (!groups[d]) { groups[d] = []; order.push(d); } groups[d].push(t); });
+    order.forEach(function (d) { html += '<section class="block"><h2>' + (Math.abs(d) <= 1 ? E.dayName(d) : E.dateFull(d)) + '</h2><div class="cards">' + groups[d].map(P.card).join('') + '</div></section>'; });
+    return html + '</div>';
   };
+  P.board = function () { return S.role().kind === 'ops' ? P.home() : P.trips(); };
 })(typeof window !== 'undefined' ? window : globalThis);
