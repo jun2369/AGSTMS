@@ -4087,7 +4087,6 @@ TS.CFG.standalone = true;
     "车次": "Trips",
     "车次页": "Trip page",
     "货物明细": "Freight lines",
-    "订单里的板数、板型、重量": "pallets, pallet type and weight on the booking",
     "仓库作业": "Warehouse work",
     "板{}标签": "Pallet {0} label",
     "舱单": "Manifest",
@@ -5135,7 +5134,6 @@ TS.CFG.standalone = true;
     "到仓时间": "At the dock by",
     "司机和成本（可以稍后填）": "Driver and cost (can wait)",
     "卡车成本{}": "Truck cost {0}",
-    "从订单里选（{}）": "Pick from bookings ({0})",
     "手工加": "Add by hand",
     "保存": "Save",
     "保存并发布空位": "Save and publish",
@@ -5188,7 +5186,6 @@ TS.CFG.standalone = true;
     "可加提货、可加送货": "extra pickup and delivery OK",
     "都结清了": "All settled",
     "还没有车次": "No trips yet",
-    "从订单里选": "Pick from bookings",
     "「{}」不对你开放": "\"{0}\" is not open to you",
     "「配车」不对你开放": "\"Planning\" is not open to you",
     "「订单」不对你开放": "\"Bookings\" is not open to you",
@@ -5198,7 +5195,7 @@ TS.CFG.standalone = true;
     "到{}": "to {0}",
     "留言": "Comments",
     "收{}板": "Receive {0} pallets",
-    "来自{}": "from {0}",
+    "来自{}": "From ① Inbound Order",
     "留言（{}）": "Comments ({0})",
     "车已到": "Truck is here",
     "{}完成": "Done {0}",
@@ -5611,7 +5608,12 @@ TS.CFG.standalone = true;
     "拖动、转向、撤销": "drag, turn, undo",
     "换角色": "Change role",
     "{}的卡车": "AGS truck",
-    "卡车共享运营系统": "Truck sharing operations"
+    "卡车共享运营系统": "Truck sharing operations",
+    "选待配车的订单": "Pick bookings to plan",
+    "选待配车的订单（{}）": "Pick bookings to plan ({0})",
+    "待配车的订单": "Bookings to plan",
+    "来自{}，还没有上车": "From {0}, not on a truck yet",
+    "勾选后放到这趟车上": "Tick the ones for this truck"
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -7513,7 +7515,7 @@ TS.CFG.standalone = true;
     }).join('');
     html += U.panel('货物', lines +
       '<datalist id="f-clients">' + (f.owner === 'AGS' ? Object.keys(TS.CLIENTS).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') : '') + '</datalist>' +
-      '<div class="addrow">' + U.btn('从订单里选' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>', { step: 3 });
+      '<div class="addrow">' + U.btn('选待配车的订单' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>', { step: 3 });
 
     if (f.tried && issues.length) html += '<div class="note err" id="f-issues">' + ic('alert') + '<div><b>还差这几处：</b><ul>' + issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
     html += '<div class="formbar">' + U.btn('保存草稿', 'form-save', { mode: 'draft' }, 'ghost') + '<span class="sp"></span>' + U.btn('保存', 'form-save', { mode: 'ready' }, '', 'check') + U.btn('保存并发布空位', 'form-save', { mode: 'publish' }, 'primary', 'share') + '</div></div>';
@@ -7564,8 +7566,8 @@ TS.CFG.standalone = true;
   A['form-pick-open'] = function () {
     var role = S.role(), f = V.form;
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
-    U.modal({ title: '从订单里选', icon: 'inbox', wide: true,
-      body: pool.length ? '<div class="rows">' +
+    U.modal({ title: '待配车的订单', icon: 'inbox', wide: true,
+      body: pool.length ? '<p class="lead">来自 ① Inbound Order，还没有上车。勾选后放到这趟车上。</p><div class="rows">' +
         pool.map(function (x) {
           var b = x.b, c = S.bookingCargo(b);
           return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small><span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +

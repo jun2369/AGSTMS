@@ -42,7 +42,6 @@
     "车次": "Trips",
     "车次页": "Trip page",
     "货物明细": "Freight lines",
-    "订单里的板数、板型、重量": "pallets, pallet type and weight on the booking",
     "仓库作业": "Warehouse work",
     "板{}标签": "Pallet {0} label",
     "舱单": "Manifest",
@@ -1090,7 +1089,6 @@
     "到仓时间": "At the dock by",
     "司机和成本（可以稍后填）": "Driver and cost (can wait)",
     "卡车成本{}": "Truck cost {0}",
-    "从订单里选（{}）": "Pick from bookings ({0})",
     "手工加": "Add by hand",
     "保存": "Save",
     "保存并发布空位": "Save and publish",
@@ -1143,7 +1141,6 @@
     "可加提货、可加送货": "extra pickup and delivery OK",
     "都结清了": "All settled",
     "还没有车次": "No trips yet",
-    "从订单里选": "Pick from bookings",
     "「{}」不对你开放": "\"{0}\" is not open to you",
     "「配车」不对你开放": "\"Planning\" is not open to you",
     "「订单」不对你开放": "\"Bookings\" is not open to you",
@@ -1153,7 +1150,7 @@
     "到{}": "to {0}",
     "留言": "Comments",
     "收{}板": "Receive {0} pallets",
-    "来自{}": "from {0}",
+    "来自{}": "From ① Inbound Order",
     "留言（{}）": "Comments ({0})",
     "车已到": "Truck is here",
     "{}完成": "Done {0}",
@@ -1566,6 +1563,11 @@
     "拖动、转向、撤销": "drag, turn, undo",
     "换角色": "Change role",
     "{}的卡车": "AGS truck",
-    "卡车共享运营系统": "Truck sharing operations"
+    "卡车共享运营系统": "Truck sharing operations",
+    "选待配车的订单": "Pick bookings to plan",
+    "选待配车的订单（{}）": "Pick bookings to plan ({0})",
+    "待配车的订单": "Bookings to plan",
+    "来自{}，还没有上车": "From {0}, not on a truck yet",
+    "勾选后放到这趟车上": "Tick the ones for this truck"
   };
 })(typeof window !== 'undefined' ? window : globalThis);

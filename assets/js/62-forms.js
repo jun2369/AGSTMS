@@ -184,7 +184,7 @@
     }).join('');
     html += U.panel('货物', lines +
       '<datalist id="f-clients">' + (f.owner === 'AGS' ? Object.keys(TS.CLIENTS).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') : '') + '</datalist>' +
-      '<div class="addrow">' + U.btn('从订单里选' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>', { step: 3 });
+      '<div class="addrow">' + U.btn('选待配车的订单' + (pool.length ? '（' + pool.length + '）' : ''), 'form-pick-open', {}, pool.length ? 'small primary' : 'small', 'inbox') + U.btn('手工加', 'form-line', { op: 'add' }, 'small', 'plus') + '</div>', { step: 3 });
 
     if (f.tried && issues.length) html += '<div class="note err" id="f-issues">' + ic('alert') + '<div><b>还差这几处：</b><ul>' + issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></div>';
     html += '<div class="formbar">' + U.btn('保存草稿', 'form-save', { mode: 'draft' }, 'ghost') + '<span class="sp"></span>' + U.btn('保存', 'form-save', { mode: 'ready' }, '', 'check') + U.btn('保存并发布空位', 'form-save', { mode: 'publish' }, 'primary', 'share') + '</div></div>';
@@ -235,8 +235,8 @@
   A['form-pick-open'] = function () {
     var role = S.role(), f = V.form;
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
-    U.modal({ title: '从订单里选', icon: 'inbox', wide: true,
-      body: pool.length ? '<div class="rows">' +
+    U.modal({ title: '待配车的订单', icon: 'inbox', wide: true,
+      body: pool.length ? '<p class="lead">来自 ① Inbound Order，还没有上车。勾选后放到这趟车上。</p><div class="rows">' +
         pool.map(function (x) {
           var b = x.b, c = S.bookingCargo(b);
           return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small><span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
