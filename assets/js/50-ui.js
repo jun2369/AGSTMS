@@ -1,6 +1,6 @@
 /* Shared pieces of the screens: pills and chips, the trailer drawings (flat and simplified 3D), the route sketch,
-   the stop list, the status steps, tasks, dialogs and toasts. Everything returns HTML strings; the app wires the
-   clicks through data-act attributes. Drawings are built from E.loadPlan / E.planStops, never from their own sums. */
+   the two ends of a trip, the status steps, tasks, dialogs and toasts. Everything returns HTML strings; the app wires
+   the clicks through data-act attributes. Drawings are built from E.loadPlan, never from their own sums. */
 (function (root) {
   'use strict';
   var TS = root.TS = root.TS || {};
@@ -9,9 +9,10 @@
 
   /* what the screens remember between repaints (not saved) */
   var V = TS.V = {
-    board: { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '' },
+    board: { day: 'near', hub: '', owner: 'all', status: 'all', space: false, q: '' },
     ai: { text: '', busy: false, res: null, pick: {}, bk: null },
-    bk: { tab: 'todo', q: '' },                 // the bookings page
+    ord: { st: '', co: '', hub: '', mine: false, q: '' },        // the filters of the order list
+    dock: { f: '' },                                             // the filter of the warehouse page
     apply: null, form: null, cw: null,          // what is being typed into the apply page, the trip form, the CargoWise form
     cm: { open: {}, reply: null },              // comment threads: which are open, which comment is being replied to
     internal: false,                            // the composer's "内部备注" switch
@@ -24,23 +25,32 @@
   var esc = U.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); };
 
   /* ----------------------------------------------------------- small bits */
-  var ST_ICON = { draft: 'edit', ready: 'upload', open: 'share', pending: 'clock', confirmed: 'check', loading: 'box', transit: 'truck', done: 'okc', canceled: 'x' };
+  var ST_ICON = { draft: 'edit', ready: 'upload', open: 'share', pending: 'clock', confirmed: 'check', loading: 'layers', transit: 'truck', done: 'okc', canceled: 'x' };
   U.pill = function (tone, label, icon) {
     return '<span class="pill ' + tone + '">' + (tone === 'live' ? '<i class="pulse"></i>' : icon ? ic(icon) : '') + esc(label) + '</span>';
   };
   U.status = function (trip) { var s = TS.STATUS[trip.status]; return U.pill(s.tone, s.label, ST_ICON[trip.status]); };
   U.flags = function (trip) {
     var out = '';
-    if (trip.delayMin && (trip.status === 'transit' || trip.status === 'loading')) out += '<span class="tag warn">' + ic('clock') + '晚 ' + trip.delayMin + ' 分钟</span>';
+    if (trip.delayMin && trip.status !== 'done') out += '<span class="tag warn">' + ic('clock') + '晚 ' + E.dur(trip.delayMin) + '</span>';
     if (S.openExceptions(trip).length) out += '<span class="tag err">' + ic('alert') + '异常待处理</span>';
     return out;
   };
   U.co = function (co, suffix) { var c = TS.CO[co]; return '<span class="co ' + c.cls + '">' + c.name + (suffix ? ' ' + suffix : '') + '</span>'; };
-  /* who: a seat, something addressed to a seat ({ role, branch }), or a role id (at the station on screen) */
-  U.seat = function (who) { return who && who.person ? who : typeof who === 'string' ? TS.seat(who, S.branch()) : S.seatOf(who); };
+  /* who: a person ({ role, who }, a seat), or a role ("ags_ops", or something addressed to one). A person shows their
+     initials, a role its sign */
+  var KIND_ICON = { ops: 'truck', wh: 'wh', fin: 'dollar' };
   U.av = function (who, size) {
-    var r = U.seat(who);
-    return '<span class="av ' + (r.co ? TS.CO[r.co].cls : 'drv') + (size ? ' ' + size : '') + '" data-tip="' + esc(r.label + ' · ' + r.person) + '">' + esc(r.ini) + '</span>';
+    var id = typeof who === 'string' ? who : who.role || who.id, r = TS.ROLES[id], mail = who && (who.who || who.person) || '';
+    return '<span class="av ' + TS.CO[r.co].cls + (size ? ' ' + size : '') + '" data-tip="' + esc(r.label + (mail ? ' · ' + mail : '')) + '">' + (mail ? esc(TS.initials(mail)) : ic(KIND_ICON[r.kind])) + '</span>';
+  };
+  /* a person is named by their e-mail address */
+  U.mail = function (mail) { return '<span class="mail" translate="no">' + esc(mail) + '</span>'; };
+  /* where an order stands: the word, and how far it has come (planned, on the truck, on the road, delivered) */
+  U.orderState = function (status) {
+    var s = TS.BK_STATUS[status], n = Math.max(0, TS.BK_FLOW.indexOf(status)), bar = '';
+    for (var i = 1; i < TS.BK_FLOW.length; i++) bar += '<i class="' + (i <= n ? 'on' : '') + '"></i>';
+    return '<span class="ost">' + U.pill(s.tone, s.label) + (status === 'canceled' ? '' : '<span class="prog ' + status + '" aria-hidden="true">' + bar + '</span>') + '</span>';
   };
   U.btn = function (label, act, data, cls, icon) {
     var d = '';
@@ -49,12 +59,6 @@
   };
   /* the explanation of something, behind a small "?" */
   U.q = function (text) { return '<button type="button" class="qm" data-act="tip" data-tip="' + esc(text) + '" aria-label="' + esc(text) + '">?</button>'; };
-  U.route = function (stops) {
-    return '<span class="route">' + stops.map(function (s) {
-      var l = TS.LOCS[s.loc];
-      return '<span class="' + (l.type === 'wh' ? 'wh' : 'st') + '">' + esc(l.name) + '</span>';
-    }).join(ic('chevron')) + '</span>';
-  };
   U.stepper = function (id, val, min, max, attrs, small) {
     return '<span class="stepper' + (small ? ' sm' : '') + '"><button type="button" data-act="step" data-for="' + id + '" data-d="-1" aria-label="减少"' + (val <= min ? ' disabled' : '') + '>' + ic('minus') + '</button>' +
       '<input type="number" id="' + id + '" value="' + val + '" min="' + min + '" max="' + max + '" inputmode="numeric" ' + (attrs || '') + '>' +
@@ -70,26 +74,13 @@
     var p = String(hm).split(':');
     return day * 1440 + parseInt(p[0], 10) * 60 + parseInt(p[1] || 0, 10);
   };
-  /* what a viewer may know about a line of cargo: its owner sees everything, the other company only size and destination */
-  U.canDetail = function (role, c) { return role.kind !== 'driver' && role.co === c.owner; };
-  /* "ORD → DEN → LAX": the station codes along a route, a step on the way in a lighter weight */
-  U.lane = function (trip, stops) {
-    var out = [], last = null;
-    (stops || trip.stops).forEach(function (s) {
-      var c = TS.LOCS[s.loc].code;
-      if (c === last) return;
-      last = c;
-      out.push('<span class="' + (s.kind === 'via' ? 'via' : 'c') + '">' + c + '</span>');
-    });
-    return '<span class="lane">' + out.join('<i>→</i>') + '</span>';
+  /* "ORD → LAX" */
+  U.lane = function (trip) {
+    return '<span class="lane"><span class="c">' + TS.LOCS[E.origin(trip).loc].code + '</span><i>→</i><span class="c">' + TS.LOCS[E.dest(trip).loc].code + '</span></span>';
   };
-  /* how a trip concerns the station on screen */
-  U.dirTag = function (trip) {
-    var b = S.role().branch, d = b ? E.dirFor(trip, b) : null;
-    return d === 'out' ? '<span class="tag dir out">' + ic('up') + '本站出发</span>' : d === 'in' ? '<span class="tag dir in">' + ic('down') + '到达本站</span>' : '';
-  };
+  U.od = function (c) { return '<span class="lane"><span class="c">' + TS.LOCS[c.from].code + '</span><i>→</i><span class="c">' + TS.LOCS[c.to].code + '</span></span>'; };
   U.priv = function (co) {
-    return '<span class="priv" data-tip="只有 ' + TS.CO[co].name + ' 的运营和财务能看到。对方公司、仓库和司机都看不到。">' + ic('lock') + '仅 ' + TS.CO[co].name + ' 可见</span>';
+    return '<span class="priv" data-tip="只有 ' + TS.CO[co].name + ' 的运营和财务能看到，对方公司和仓库都看不到。">' + ic('lock') + '仅 ' + TS.CO[co].name + ' 可见</span>';
   };
   U.lockcell = function (text) { return '<span class="lockcell" data-tip="' + esc(text || '对方公司的内部数据，不对你开放') + '">' + ic('lock') + '不可见</span>'; };
   U.empty = function (icon, title, text, btn) {
@@ -119,16 +110,17 @@
         (o[2] ? ' data-tip="' + esc(o[2]) + '"' : '') + '>' + o[1] + '</button>';
     }).join('') + '</span>';
   };
-  /* every place freight can go for a company: its warehouse at each station, then the delivery stations.
-     o: { blank, not (a station to leave out), first: [[id, label]] offered on top } */
-  U.destOpts = function (co, val, o) {
+  /* the places freight goes from or to: the stations, then the delivery stations. For a company, because a station means its
+     own warehouse there. o: { blank, not (a station to leave out), hubs: true (the stations only) } */
+  U.placeOpts = function (co, val, o) {
     o = o || {};
-    var hubs = TS.BRANCH_ORDER.filter(function (h) { return h !== o.not; }).map(function (h) { var id = TS.whOf(co, h); return [id, TS.LOCS[id].name + ' · ' + TS.BRANCHES[h].name]; });
-    var sts = TS.STATIONS.map(function (id) { return [id, TS.LOCS[id].code + ' 站 · ' + TS.LOCS[id].city]; });
-    return (o.blank ? '<option value="">' + esc(o.blank) + '</option>' : '') +
-      (o.first && o.first.length ? '<optgroup label="' + esc(o.firstLabel || '这趟车已经去的站') + '">' + U.opts(o.first, val) + '</optgroup>' : '') +
-      '<optgroup label="各站仓库">' + U.opts(hubs, val) + '</optgroup><optgroup label="派送站">' + U.opts(sts, val) + '</optgroup>';
+    var hubs = TS.BRANCH_ORDER.filter(function (h) { return h !== o.not; }).map(function (h) { return [TS.whOf(co, h), h + ' · ' + TS.BRANCHES[h].name]; });
+    var sts = TS.STATIONS.map(function (id) { return [id, TS.LOCS[id].code + ' · ' + TS.LOCS[id].city]; });
+    return (o.blank ? '<option value="">' + esc(o.blank) + '</option>' : '') + (o.hubs ? U.opts(hubs, val)
+      : '<optgroup label="站点">' + U.opts(hubs, val) + '</optgroup><optgroup label="派送站">' + U.opts(sts, val) + '</optgroup>');
   };
+  /* one station, or all of them */
+  U.hubOpts = function (val, all) { return U.opts([['', all || '全部站点']].concat(TS.BRANCH_ORDER.map(function (h) { return [h, h + ' · ' + TS.BRANCHES[h].name]; })), val); };
   U.dayOpts = function (val, from) {
     var out = [];
     for (var d = from || 0; d <= 3; d++) out.push([d, E.dayName(d) + '（' + E.md(d) + '）']);
@@ -136,17 +128,11 @@
     return U.opts(out, val);
   };
   /* when a line of freight is ready, in words */
-  U.readyText = function (c) {
+  U.readyText = function (c, bare) {
     if (c.win && TS.WINDOWS[c.win]) return (c.day != null ? E.dayName(c.day) + ' ' : c.readyAt != null ? E.dayName(E.dayOf(c.readyAt)) + ' ' : '') + TS.WINDOWS[c.win].label + '（' + E.hm(TS.WINDOWS[c.win].from) + ' 起）';
-    if (c.readyAt != null) return E.dt(c.readyAt) + ' 备好';
+    if (c.readyAt != null) return E.dt(c.readyAt) + (bare ? '' : ' 备好');
     return c.day != null ? E.dayName(c.day) : '时间未定';
   };
-  /* from → to of a line of freight, as station codes */
-  U.od = function (c) {
-    var a = TS.LOCS[c.from], b = TS.LOCS[c.to];
-    return '<span class="od"><b>' + a.code + '</b><i>→</i><b>' + b.code + '</b><small>' + esc(b.type === 'wh' ? b.name : b.city) + '</small></span>';
-  };
-
   /* the patterns the drawings share */
   U.defs = function () {
     return '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
@@ -160,13 +146,12 @@
   /* All three drawings read the same plan (E.loadPlan): pallets as rectangles in inches, nose at x = 0. */
   function coCls(o) { return o === 'AGS' ? 'ags' : 'spx'; }
   var PT_MARK = { sq: '方板', eur: '欧标', over: '超规' };
-  function tipFor(g, role, drag) {
+  function tipFor(g, drag) {
     var c = g.cargo, co = TS.CO[c.owner].name, pt = E.ptype(c), dest = E.locLabel(c.to);
     var size = c.pallets + ' 板 · ' + pt.name + ' ' + pt.size + ' in → ' + dest + '\n占 ' + E.pos(g.need) + ' 个板位' + (g.stacks < c.pallets ? '（叠成 ' + g.stacks + ' 垛）' : '');
     var tail = drag ? '\n按住拖动；点一下选中，再按「转向」' : '';
     if (g.proposed) return '拟加入 · ' + co + '\n' + size;
-    if (!U.canDetail(role, c)) return co + ' 的货\n' + size + tail;
-    return co + ' · ' + c.ref + (c.desc ? ' · ' + c.desc : '') + '\n' + size + '\n' + E.num(c.weight) + ' lbs' + tail;
+    return co + (c.booking ? ' · ' + c.booking : '') + (c.desc ? ' · ' + c.desc : '') + '\n' + size + '\n' + E.num(c.weight) + ' lbs' + tail;
   }
   function fillOf(e) {
     if (e.state === 'reserved') return 'fill="url(#hx-res)" class="c-res"';
@@ -192,7 +177,7 @@
      opt.drag: a context ("trip:T-1042" or "form") that makes the cargo draggable; opt.dim(cargo): fade a line. */
   U.trailer = function (lp, opt) {
     opt = opt || {};
-    var role = S.role(), k = 1.04, cab = 72, pad = 8, top = 24;
+    var k = 1.04, cab = 72, pad = 8, top = 24;
     var bw = lp.len * k + pad * 2, bh = lp.wid * k + pad * 2;
     var outs = lp.items.filter(function (it) { return it.out; });
     var extra = outs.length ? Math.min(Math.max.apply(null, outs.map(function (it) { return it.x + it.l; })) - lp.len, 150) * k + 30 : 0;
@@ -224,7 +209,7 @@
     E.lineOrder(lp).forEach(function (g, i) { place[g.cargo.id] = i; });
     lp.groups.forEach(function (g) {
       var off = opt.dim && opt.dim(g.cargo), drag = !!opt.drag && !g.proposed;
-      s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(g.cargo.id) + '" data-tip="' + esc(tipFor(g, role, drag)) + '"' +
+      s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(g.cargo.id) + '" data-tip="' + esc(tipFor(g, drag)) + '"' +
         (drag ? ' data-drag="1" data-gi="' + place[g.cargo.id] + '" data-gx0="' + f1(g.x0) + '" data-gx1="' + f1(g.x1) + '" data-label="' + esc(TS.CO[g.cargo.owner].name + ' · ' + g.cargo.pallets + ' 板 → ' + TS.LOCS[g.cargo.to].code) + '"' : '') + '>';
       g.items.forEach(function (it) {
         var co = coCls(it.owner), pcls = it.state === 'proposed' ? ' p-' + co : '', sub = it.levels > 1 ? '叠×' + it.levels : (PT_MARK[it.ptype] || '');
@@ -245,7 +230,7 @@
   /* The same plan as boxes, seen from the driver's side: real footprints, real heights, two levels where stacked. */
   U.trailer3d = function (lp, opt) {
     opt = opt || {};
-    var role = S.role(), kx = 0.86, dx = 0.34, dy = 0.23, kz = 0.5, ox = 92, Wd = lp.wid, Hz = lp.hgt, N = lp.len;
+    var kx = 0.86, dx = 0.34, dy = 0.23, kz = 0.5, ox = 92, Wd = lp.wid, Hz = lp.hgt, N = lp.len;
     var oy = 26 + Hz * kz + Wd * dy, W = ox + N * kx + Wd * dx + 16, H = oy + 36;
     function pt(x, d, z) { return [ox + x * kx + d * dx, oy - z * kz - d * dy]; }       // d: distance from the near side
     function P(x, d, z) { var q = pt(x, d, z); return f1(q[0]) + ',' + f1(q[1]); }
@@ -285,7 +270,7 @@
     farFirst().forEach(function (it) {
       var g = byId[it.cargo], co = coCls(it.owner), prop = it.state === 'proposed', kc = prop ? 'b3p' : 'b3', off = opt.dim && opt.dim(g.cargo);
       var x0 = it.x + 1.5, x1 = it.x + it.l - 1.5, d0 = Wd - it.y - it.w + 1.5, d1 = Wd - it.y - 1.5, z = Math.min(it.h * it.levels, Hz);
-      s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(it.cargo) + '" data-tip="' + esc(tipFor(g, role, false)) + '">' +
+      s += '<g class="cg' + (off ? ' off' : '') + '" data-cargo="' + esc(it.cargo) + '" data-tip="' + esc(tipFor(g, false)) + '">' +
         poly([P(x1, d0, 0), P(x1, d1, 0), P(x1, d1, z), P(x1, d0, z)], 'class="' + kc + ' side ' + co + '"') +
         poly([P(x0, d0, z), P(x1, d0, z), P(x1, d1, z), P(x0, d1, z)], 'class="' + kc + ' top ' + co + '"') +
         poly([P(x0, d0, 0), P(x1, d0, 0), P(x1, d0, z), P(x0, d0, z)], (prop ? 'fill="url(#hx-' + co + ')" ' : '') + 'class="' + kc + ' front ' + co + '"');
@@ -305,11 +290,11 @@
   };
 
   /* drawing + legend + the numbers it stands for + the basis of the estimate.
-     opt.drag: see U.trailer; opt.dim; opt.noBasis; opt.noBlockNote */
+     opt.drag: see U.trailer; opt.dim; opt.noBasis */
   U.loadPanel = function (trip, lp, opt) {
     opt = opt || {};
     function ls(k, v, unit, cls) { return '<div class="ls ' + (cls || '') + '"><span>' + k + '</span><b class="num">' + v + '</b><small>' + unit + '</small></div>'; }
-    var hasProp = lp.proposedPos > 0;
+    var hasProp = lp.proposedPos > 0, gone = trip.status === 'transit' || trip.status === 'done';
     var html = '<div class="trailer-box">' + U.loadTools(lp, opt) + (V.view3d ? U.trailer3d(lp, opt) : U.trailer(lp, opt)) + '<div class="legend">' +
       (lp.byOwner.AGS.positions ? '<span><i class="l-ags"></i>AGS</span>' : '') + (lp.byOwner.SPX.positions ? '<span><i class="l-spx"></i>SpeedX</span>' : '') +
       (hasProp ? '<span><i class="l-prop"></i>要加的货</span>' : '') + (lp.reserve ? '<span><i class="l-res"></i>预留</span>' : '') +
@@ -318,19 +303,11 @@
     var tight = opt.drag && lp.hand ? E.closedUp(trip, lp) : null;
     if (tight) html += '<div class="note ok">' + ic('spark') + '<div>把空隙靠紧，还能多放 ' + tight.gain + ' 板。</div>' + U.btn('靠紧', 'load-close', { ctx: opt.drag }, 'small') + '</div>';
     html += '<div class="loadstats">' +
-      (lp.overflow ? ls('装不下', E.pos(lp.overflow), '板超出', 'bad') : ls((hasProp ? '加入后还能放' : '预计还能放') + '<em class="est">估算</em>' + (opt.noBasis ? '' : U.q(TS.RULES.text(E.veh(trip)))), lp.free, '板', lp.free ? 'good' : '')) +
+      (gone ? '' : lp.overflow ? ls('装不下', E.pos(lp.overflow), '板超出', 'bad') : ls((hasProp ? '加入后还能放' : '预计还能放') + '<em class="est">估算</em>' + (opt.noBasis ? '' : U.q(TS.RULES.text(E.veh(trip)))), lp.free, '板', lp.free ? 'good' : '')) +
       (hasProp ? ls('要加的货', E.pos(lp.proposedPos), '板位', 'hot') : ls('已装', E.pos(lp.usedConfirmed), '/ ' + lp.cap + ' 板位' + (lp.reserve ? ' · 预留 ' + lp.reserve : ''))) +
       ls('重量', E.num(lp.weight), '/ ' + E.num(lp.maxLbs) + ' lbs', lp.overweight ? 'bad' : '') + '</div>';
     if (lp.overflow) html += '<div class="note err">' + ic('alert') + '<div><b>装不下。</b>减少板数，或换更大的车。</div></div>';
     if (lp.overweight) html += '<div class="note err">' + ic('alert') + '<div><b>超重。</b>限重 ' + E.num(lp.maxLbs) + ' lbs。</div></div>';
-    var own = lp.blocks.filter(function (b) { return !b.blocked.proposed && !b.by.proposed; });
-    if (own.length && !opt.noBlockNote) {
-      html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(own[0].blocked.cargo.to)) + ' 卸货时，会被送 ' + TS.LOCS[own[0].by.cargo.to].code + ' 的货挡住。</div></div>';
-    }
-    var late = lp.stuck.filter(function (b) { return !b.blocked.proposed && !b.by.proposed; });
-    if (late.length && !opt.noBlockNote) {
-      html += '<div class="note warn">' + ic('alert') + '<div>到 ' + esc(E.locLabel(late[0].blocked.cargo.from)) + ' 装车时，送 ' + TS.LOCS[late[0].blocked.cargo.to].code + ' 的货进不去：外面已经有先装的货。</div></div>';
-    }
     if (lp.stackDenied.length) html += '<div class="note">' + ic('info') + '<div>' + lp.stackDenied.length + ' 批货叠两层会超高，已按单层计算。</div></div>';
     return html + '</div>';
   };
@@ -345,7 +322,7 @@
       html = '<span class="seg sm" role="group" aria-label="拖动单块还是整批">' + way('0', '单块') + way('1', '整批') + '</span>' +
         tool('load-turn', 'turn', '转向') + tool('load-undo', 'undo', '撤销', !h.undo.length, 'ico') + tool('load-redo', 'redo', '重做', !h.redo.length, 'ico') +
         (lp.hand || lp.manual ? tool('order-auto', 'spark', '智能排列') : '') +
-        (lp.blocks.length || lp.stuck.length ? '<span class="lhint warn">' + ic('alert') + '有货会被挡住</span>' : lp.hand || lp.manual ? '' : '<span class="lhint">按住一块板拖动</span>');
+        (lp.hand || lp.manual ? '' : '<span class="lhint">按住一块板拖动</span>');
     }
     if (opt.toggle) html += '<span class="end">' + U.viewToggle() + '</span>';
     return html ? '<div class="loadtools">' + html + '</div>' : '';
@@ -378,66 +355,28 @@
     ['IL', 40.0, -89.2], ['IN', 39.9, -86.3], ['MI', 43.6, -84.7], ['OH', 40.3, -82.8], ['KY', 37.5, -85.3], ['TN', 35.8, -86.4], ['MS', 32.7, -89.7], ['AL', 32.8, -86.8],
     ['GA', 32.7, -83.4], ['FL', 28.6, -81.8], ['SC', 33.9, -80.9], ['NC', 35.5, -79.4], ['VA', 37.5, -78.8], ['WV', 38.6, -80.6], ['PA', 40.9, -77.8], ['NY', 42.9, -75.5], ['ME', 45.3, -69.2]];
 
-  function ownersAt(cargo, s) {
+  /* how many pallets of each company the truck carries */
+  function aboard(trip) {
     var o = { AGS: 0, SPX: 0 };
-    if (s.kind === 'via') return o;
-    cargo.forEach(function (c) { if ((s.kind === 'pickup' ? c.from : c.to) === s.loc) o[c.owner] += c.pallets; });
+    E.cargoOf(trip).forEach(function (c) { o[c.owner] += E.loaded(c); });
     return o;
   }
-  /* a stop's mark: a square where freight goes on, a circle where it comes off, a diamond for a step on the way;
-     filled with the colour of whoever's freight it is, split in two when both companies load or unload there */
-  function shape(x, y, kind, o, r) {
-    var a = o.AGS > 0, b = o.SPX > 0, fill = a && !b ? 'var(--ags)' : b && !a ? 'var(--spx)' : a && b ? 'var(--ags)' : 'var(--idle)', s = '';
-    if (kind === 'via') {
-      return '<rect class="m-via" x="' + (x - r + 2) + '" y="' + (y - r + 2) + '" width="' + (2 * r - 4) + '" height="' + (2 * r - 4) + '" rx="3" transform="rotate(45 ' + x + ' ' + y + ')"/>';
-    }
-    if (kind === 'pickup') {
-      s += '<rect x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="6" fill="' + fill + '"/>';
-      if (a && b) s += '<path d="M' + x + ' ' + (y - r) + 'h' + (r - 6) + 'a6 6 0 0 1 6 6v' + (2 * r - 12) + 'a6 6 0 0 1 -6 6h-' + (r - 6) + 'z" fill="var(--spx)"/>';
-      s += '<rect class="m-ring" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="6"/>';
-    } else {
-      s += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '"/>';
-      if (a && b) s += '<path d="M' + x + ' ' + (y - r) + 'a' + r + ' ' + r + ' 0 0 1 0 ' + 2 * r + 'z" fill="var(--spx)"/>';
-      s += '<circle class="m-ring" cx="' + x + '" cy="' + y + '" r="' + r + '"/>';
-    }
-    return s;
-  }
+  function chips(trip) { var o = aboard(trip); return ['AGS', 'SPX'].map(function (co) { return o[co] ? U.co(co, o[co] + '<span class="u"> 板</span>') : ''; }).join(''); }
+  U.chips = chips;
 
-  /* A sketch of the route, not a map service: stations at their real bearings, straight legs with estimated miles.
-     The two docks of a station share one mark; the strip underneath shows them apart.
-     opt.stops: a proposed route to draw instead; opt.extra: cargo being tried out; opt.truck: show where the truck is. */
+  /* A sketch of the way, not a map service: the two ends at their real bearings and a straight line with the estimated
+     miles. opt.truck: show about where the truck is. */
   U.map = function (trip, opt) {
     opt = opt || {};
-    var stops = opt.stops || trip.stops, W = 560, H = 330;
-    var cargo = E.cargoOf(trip).concat(opt.extra || []);
-    function isNew(s) { return !!opt.stops && !trip.stops.some(function (t) { return t.loc === s.loc && t.kind === s.kind; }); }
+    var from = E.origin(trip), to = E.dest(trip), W = 560, H = 300, a = TS.LOCS[from.loc], b = TS.LOCS[to.loc];
     function fx(n) { return n.toFixed(1); }
-
-    var nodes = [], nodeOf = [], hubs = {};
-    stops.forEach(function (s, i) {
-      var l = TS.LOCS[s.loc], n;
-      if (l.type === 'wh') {
-        n = hubs[l.hub];
-        if (!n) {
-          var wa = TS.LOCS['WH_AGS_' + l.hub], wb = TS.LOCS['WH_SPX_' + l.hub];
-          n = hubs[l.hub] = { hub: l.hub, lat: (wa.lat + wb.lat) / 2, lon: (wa.lon + wb.lon) / 2, items: [] };
-          nodes.push(n);
-        }
-      } else { n = { lat: l.lat, lon: l.lon, items: [], loc: l }; nodes.push(n); }
-      n.items.push({ s: s, n: i + 1 }); nodeOf[i] = n;
-    });
-    var lats = nodes.map(function (n) { return n.lat; }), lons = nodes.map(function (n) { return n.lon; });
-    var cLat = (Math.min.apply(null, lats) + Math.max.apply(null, lats)) / 2, cLon = (Math.min.apply(null, lons) + Math.max.apply(null, lons)) / 2;
-    var k = Math.cos(cLat * Math.PI / 180);
-    var sx = Math.max((Math.max.apply(null, lons) - Math.min.apply(null, lons)) * k, 1.5), sy = Math.max(Math.max.apply(null, lats) - Math.min.apply(null, lats), 1.1);
-    var sc = Math.min((W - 200) / sx, (H - 150) / sy);
+    var cLat = (a.lat + b.lat) / 2, cLon = (a.lon + b.lon) / 2, k = Math.cos(cLat * Math.PI / 180);
+    var sc = Math.min((W - 170) / Math.max(Math.abs(a.lon - b.lon) * k, 1.5), (H - 130) / Math.max(Math.abs(a.lat - b.lat), 1.1));
     function px(lat, lon) { return [W / 2 + (lon - cLon) * k * sc, H / 2 - (lat - cLat) * sc]; }
-    nodes.forEach(function (n) { var p = px(n.lat, n.lon); n.x = p[0]; n.y = p[1]; });
-    function near(x, y, d) { return nodes.some(function (n) { return Math.hypot(n.x - x, n.y - y) < d; }); }
     function pts(list) { return list.map(function (q) { var p = px(q[0], q[1]); return fx(p[0]) + ',' + fx(p[1]); }).join(' '); }
-
-    var hubList = nodes.filter(function (n) { return n.hub; }), insetH = hubList.length ? 108 : 0;
-    var s = '<svg viewBox="0 0 ' + W + ' ' + (H + insetH) + '" role="img" aria-label="路线示意图：' + esc(stops.map(function (x) { return E.locLabel(x.loc); }).join(' 到 ')) + '">' +
+    var A = px(a.lat, a.lon), B = px(b.lat, b.lon);
+    function near(x, y, d) { return Math.hypot(A[0] - x, A[1] - y) < d || Math.hypot(B[0] - x, B[1] - y) < d; }
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="路线示意图：' + esc(E.locLabel(from.loc) + ' 到 ' + E.locLabel(to.loc)) + '">' +
       '<defs><clipPath id="mclip"><rect width="' + W + '" height="' + H + '" rx="10"/></clipPath></defs><g clip-path="url(#mclip)">' +
       '<rect class="m-bg" width="' + W + '" height="' + H + '"/><polygon class="m-land" points="' + pts(USA) + '"/>';
     LAKES.forEach(function (lake) { s += '<polygon class="m-lake" points="' + pts(lake) + '"/>'; });
@@ -445,159 +384,73 @@
       var p = px(st[1], st[2]);
       if (p[0] > 20 && p[0] < W - 20 && p[1] > 16 && p[1] < H - 8 && !near(p[0], p[1], 52)) s += '<text class="m-state" x="' + p[0].toFixed(0) + '" y="' + p[1].toFixed(0) + '">' + st[0] + '</text>';
     });
-    /* the other stations, faint, so the route has a setting */
-    var others = TS.STATIONS.map(function (id) { return TS.LOCS[id]; }).concat(TS.BRANCH_ORDER.filter(function (h) { return !hubs[h]; }).map(function (h) {
-      var wa = TS.LOCS['WH_AGS_' + h], wb = TS.LOCS['WH_SPX_' + h];
-      return { id: 'HUB_' + h, code: h, lat: (wa.lat + wb.lat) / 2, lon: (wa.lon + wb.lon) / 2, isHub: true };
-    }));
-    var placed = [];
-    others.forEach(function (l) {
-      if (stops.some(function (x) { return x.loc === l.id; })) return;
-      var p = px(l.lat, l.lon);
+    /* the other stations, faint, so the way has a setting */
+    TS.BRANCH_ORDER.filter(function (h) { return h !== a.hub && h !== b.hub; }).forEach(function (h) {
+      var l = TS.LOCS['WH_AGS_' + h], p = px(l.lat, l.lon);
       if (p[0] < 16 || p[0] > W - 16 || p[1] < 14 || p[1] > H - 22 || near(p[0], p[1], 44)) return;
-      if (placed.some(function (q) { return Math.hypot(q[0] - p[0], q[1] - p[1]) < 26; })) return;
-      placed.push(p);
-      s += (l.isHub ? '<rect class="m-other" x="' + fx(p[0] - 3.5) + '" y="' + fx(p[1] - 3.5) + '" width="7" height="7" rx="2"/>' : '<circle class="m-other" cx="' + fx(p[0]) + '" cy="' + fx(p[1]) + '" r="3"/>') +
-        '<text class="m-other-t" x="' + fx(p[0]) + '" y="' + fx(p[1] + 13) + '">' + l.code + '</text>';
+      s += '<rect class="m-other" x="' + fx(p[0] - 3.5) + '" y="' + fx(p[1] - 3.5) + '" width="7" height="7" rx="2"/><text class="m-other-t" x="' + fx(p[0]) + '" y="' + fx(p[1] + 13) + '">' + h + '</text>';
     });
-
-    /* legs between the marks */
-    for (var i = 1; i < stops.length; i++) {
-      var a = nodeOf[i - 1], b = nodeOf[i];
-      if (a === b) continue;
-      var fresh = isNew(stops[i]) || isNew(stops[i - 1]);
-      var ang = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      var mi = E.miles(stops[i - 1].loc, stops[i].loc);
-      if (fresh) s += '<line class="m-glow" x1="' + fx(a.x) + '" y1="' + fx(a.y) + '" x2="' + fx(b.x) + '" y2="' + fx(b.y) + '"/>';
-      s += '<line class="m-route' + (fresh ? ' new' : '') + '" x1="' + fx(a.x) + '" y1="' + fx(a.y) + '" x2="' + fx(b.x) + '" y2="' + fx(b.y) + '"/>' +
-        '<polygon class="m-arrow' + (fresh ? ' new' : '') + '" points="-6,-5 6,0 -6,5" transform="translate(' + fx(mx) + ',' + fx(my) + ') rotate(' + (ang * 180 / Math.PI).toFixed(1) + ')"/>';
-      if (Math.hypot(b.x - a.x, b.y - a.y) > 56) {
-        var up = Math.cos(ang) >= 0 ? 1 : -1;
-        s += '<text class="m-leg" x="' + fx(mx + Math.sin(ang) * 15 * up) + '" y="' + fx(my - Math.cos(ang) * 15 * up + 4) + '">' + E.num(mi) + ' mi</text>';
-      }
-    }
-
-    /* the truck, when it is on the road */
-    var truck = '';
-    if (opt.truck && trip.exec && trip.exec.phase !== 'end' && (trip.status === 'transit' || trip.status === 'loading')) {
-      var ex = trip.exec, to = nodeOf[ex.i], from = nodeOf[Math.max(0, ex.i - 1)], f = 1;
-      if (ex.phase === 'enroute' && ex.i > 0 && from !== to) {
-        var prev = stops[ex.i - 1], dep = prev.act && prev.act.depart != null ? prev.act.depart : prev.depart;
-        f = Math.max(0.12, Math.min(0.88, (S.now() - dep) / Math.max(1, stops[ex.i].arrive + (trip.delayMin || 0) - dep)));
-      }
-      var tx = from.x + (to.x - from.x) * f, ty = from.y + (to.y - from.y) * f;
-      if (ex.phase === 'at' || ex.i === 0 || from === to) { tx = to.x + 26; ty = to.y - 20; }
-      truck = '<g data-tip="车辆当前位置（按时间估算）"><circle class="m-truck" cx="' + fx(tx) + '" cy="' + fx(ty) + '" r="13"/>' +
+    var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, up = Math.cos(ang) >= 0 ? 1 : -1;
+    s += '<line class="m-route" x1="' + fx(A[0]) + '" y1="' + fx(A[1]) + '" x2="' + fx(B[0]) + '" y2="' + fx(B[1]) + '"/>' +
+      '<polygon class="m-arrow" points="-6,-5 6,0 -6,5" transform="translate(' + fx(mx) + ',' + fx(my) + ') rotate(' + (ang * 180 / Math.PI).toFixed(1) + ')"/>' +
+      '<text class="m-leg" x="' + fx(mx + Math.sin(ang) * 15 * up) + '" y="' + fx(my - Math.cos(ang) * 15 * up + 4) + '">' + E.num(E.miles(from.loc, to.loc)) + ' mi</text>';
+    /* the marks: a square where the freight goes on, a circle where it comes off */
+    [[A, a, from, 1], [B, b, to, 2]].forEach(function (m) {
+      var x = +fx(m[0][0]), y = +fx(m[0][1]), r = 12, above = (m[3] === 1 ? B[1] - A[1] : A[1] - B[1]) > 12;
+      s += (m[3] === 1 ? '<rect x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="6" fill="var(--ags)"/><rect class="m-ring" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="6"/>'
+        : '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--red)"/><circle class="m-ring" cx="' + x + '" cy="' + y + '" r="' + r + '"/>') +
+        '<text class="m-num" x="' + x + '" y="' + (y + 4) + '">' + m[3] + '</text>' +
+        '<text class="m-name" x="' + x + '" y="' + fx(above ? y - r - 21 : y + r + 17) + '">' + m[1].code + '</text>' +
+        '<text class="m-sub" x="' + x + '" y="' + fx(above ? y - r - 8 : y + r + 30) + '">' + esc(m[1].city) + '</text>';
+    });
+    if (opt.truck && trip.status === 'transit') {
+      var dep = from.act && from.act.depart != null ? from.act.depart : from.depart, f = Math.max(0.12, Math.min(0.88, (S.now() - dep) / Math.max(1, to.arrive + (trip.delayMin || 0) - dep)));
+      var tx = A[0] + (B[0] - A[0]) * f, ty = A[1] + (B[1] - A[1]) * f;
+      s += '<g data-tip="车辆大概的位置（按时间估算）"><circle class="m-truck" cx="' + fx(tx) + '" cy="' + fx(ty) + '" r="13"/>' +
         '<g transform="translate(' + fx(tx - 8) + ',' + fx(ty - 8) + ') scale(.67)" fill="none" stroke="var(--red)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + TS.iconInner('truck') + '</g></g>';
     }
-
-    /* the marks */
-    nodes.forEach(function (n, i) {
-      var o = { AGS: 0, SPX: 0 }, vy = 0, kind = n.items[0].s.kind;
-      n.items.forEach(function (it) { var q = ownersAt(cargo, it.s); o.AGS += q.AGS; o.SPX += q.SPX; });
-      [nodes[i - 1], nodes[i + 1]].forEach(function (m) { if (m) vy += (m.y - n.y) / Math.max(1, Math.hypot(m.x - n.x, m.y - n.y)); });
-      var above = vy > 0.15, r = 11, fresh = !n.hub && isNew(n.items[0].s), x = +fx(n.x), y = +fx(n.y);
-      var bits = [];
-      if (o.AGS) bits.push('AGS ' + o.AGS);
-      if (o.SPX) bits.push('SpeedX ' + o.SPX);
-      var label = n.hub ? n.hub + ' 站' : n.loc.name, sub;
-      if (kind === 'via') sub = '途经' + (n.items[0].s.note ? ' · ' + esc(n.items[0].s.note) : '');
-      else if (n.hub) sub = (n.items.length > 1 ? n.items.length + ' 个' + (kind === 'pickup' ? '提货点' : '卸货点') : esc(E.locLabel(n.items[0].s.loc))) + (bits.length ? ' · ' + (kind === 'pickup' ? '装 ' : '卸 ') + bits.join(' + ') : '');
-      else sub = bits.length ? '卸 ' + bits.join(' + ') + ' 板' : n.loc.city;
-      if (fresh) s += '<circle class="m-halo" cx="' + x + '" cy="' + y + '" r="19"/><circle class="m-new" cx="' + x + '" cy="' + y + '" r="17"/>';
-      s += shape(x, y, kind, o, r) +
-        '<text class="m-num' + (kind === 'via' ? ' via' : '') + '" x="' + x + '" y="' + (y + 4) + '"' + (n.items.length > 1 ? ' style="font-size:9.5px"' : '') + '>' + n.items.map(function (it) { return it.n; }).join('·') + '</text>' +
-        '<text class="m-name" x="' + x + '" y="' + fx(above ? n.y - r - 21 : n.y + r + 17) + '">' + esc(label) + (fresh ? '（拟新增）' : '') + '</text>' +
-        '<text class="m-sub" x="' + x + '" y="' + fx(above ? n.y - r - 8 : n.y + r + 30) + '">' + sub + '</text>';
-    });
-    s += truck + '</g>';
-
-    /* each station the truck uses, enlarged: its two docks, which of them are on the route and in what order */
-    var iw = Math.min(200, (W - 10 * (hubList.length - 1)) / Math.max(1, hubList.length));
-    hubList.forEach(function (n, j) {
-      var ix = j * (iw + 10), iy = H + 10, ih = insetH - 12, whs = ['WH_AGS_' + n.hub, 'WH_SPX_' + n.hub], xs = [ix + iw * 0.25, ix + iw * 0.75], cy = iy + 52;
-      var its = whs.map(function (w) { return n.items.filter(function (it) { return it.s.loc === w; })[0] || null; });
-      var bothIn = its[0] && its[1], anyNew = its.some(function (it) { return it && isNew(it.s); });
-      s += '<rect class="m-inset" x="' + fx(ix + 0.5) + '" y="' + iy + '" width="' + fx(iw - 1) + '" height="' + ih + '" rx="10"/>' +
-        '<text class="m-inset-t" x="' + fx(ix + 12) + '" y="' + (iy + 18) + '">' + n.hub + ' 站内 · 两个仓相距 ' + E.miles(whs[0], whs[1]) + ' mi</text>' +
-        '<line x1="' + fx(xs[0] + 13) + '" y1="' + cy + '" x2="' + fx(xs[1] - 13) + '" y2="' + cy + '" stroke="' + (bothIn || anyNew ? 'var(--ink)' : 'var(--line-strong)') + '" stroke-width="' + (bothIn ? 2.5 : 1.5) + '"' + (anyNew || !bothIn ? ' stroke-dasharray="5 4"' : '') + '/>' +
-        '<text class="m-inset-n soft" x="' + fx(ix + iw / 2) + '" y="' + (cy - 8) + '">约 ' + E.legMin(whs[0], whs[1]) + ' 分</text>';
-      if (bothIn) s += '<polygon points="-5,-4 5,0 -5,4" fill="var(--ink)" transform="translate(' + fx(ix + iw / 2) + ',' + cy + ') rotate(' + (its[0].n < its[1].n ? 0 : 180) + ')"/>';
-      whs.forEach(function (w, q) {
-        var it = its[q], x = +fx(xs[q]);
-        if (it) {
-          if (isNew(it.s)) s += '<rect class="m-halo" x="' + (x - 17) + '" y="' + (cy - 17) + '" width="34" height="34" rx="10"/><rect class="m-new" x="' + (x - 15) + '" y="' + (cy - 15) + '" width="30" height="30" rx="8"/>';
-          s += shape(x, cy, it.s.kind, ownersAt(cargo, it.s), 10) + '<text class="m-num" x="' + x + '" y="' + (cy + 4) + '">' + it.n + '</text>';
-        } else s += '<rect class="m-idle" x="' + (x - 8) + '" y="' + (cy - 8) + '" width="16" height="16" rx="4"/>';
-        s += '<text class="m-inset-n' + (it ? '' : ' off') + '" x="' + x + '" y="' + (cy + 28) + '">' + (q ? 'SpeedX 仓' : 'AGS 仓') + (it ? (isNew(it.s) ? '（拟新增）' : '') : ' · 不停') + '</text>';
-      });
-    });
-    return '<div class="map">' + s + '</svg></div>';
+    return '<div class="map">' + s + '</g></svg></div>';
   };
-  U.mapLegend = function (hasNew, hasVia) {
-    return '<div class="legend"><span><i class="l-sq"></i>提货点</span><span><i class="l-ci"></i>卸货点</span>' + (hasVia ? '<span><i class="l-via"></i>途经</span>' : '') +
-      '<span><i class="l-ags"></i>AGS 的货</span><span><i class="l-spx"></i>SpeedX 的货</span>' +
-      '<span><i class="l-line"></i>计划路线</span>' + (hasNew ? '<span><i class="l-dash"></i>拟新增</span>' : '') + '<span class="faint">示意图，里程为估算</span></div>';
-  };
-  /* Directions in Google Maps for a list of stops. Only ever used as a link the person clicks; it carries the cities
-     of the stops and nothing else. */
-  U.navUrl = function (stops) {
+  /* Directions in Google Maps. Only ever used as a link the person clicks; it carries the two cities and nothing else. */
+  U.navUrl = function (trip) {
     function q(s) { return encodeURIComponent(TS.LOCS[s.loc].city); }
-    var url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + q(stops[0]) + '&destination=' + q(stops[stops.length - 1]);
-    var mid = stops.slice(1, -1).map(q);
-    return mid.length ? url + '&waypoints=' + mid.join('%7C') : url;
+    return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + q(E.origin(trip)) + '&destination=' + q(E.dest(trip));
   };
-  U.navLink = function (stops, label, cls) {
-    if (!stops || stops.length < 2) return '';
-    return '<a class="btn ' + (cls || 'small') + '" href="' + U.navUrl(stops) + '" target="_blank" rel="noopener noreferrer" data-tip="在新窗口打开 Google 地图导航（需要联网，只会带上这几站的城市名）">' +
+  U.navLink = function (trip, label, cls) {
+    return '<a class="btn ' + (cls || 'small') + '" href="' + U.navUrl(trip) + '" target="_blank" rel="noopener noreferrer" data-tip="在新窗口打开 Google 地图导航（需要联网，只会带上两端的城市名）">' +
       ic('route') + esc(label || '在 Google 地图中导航') + ic('link', 'ext') + '</a>';
   };
 
-  /* --------------------------------------------------------- stops, flow */
-  var KIND = { pickup: '提货', drop: '卸货', via: '途经' };
+  /* --------------------------------------------------------- the two ends, the steps */
+  /* where the truck leaves from and where it goes: when, how much, and the comments left there. opt.after(stop): what
+     follows under a stop */
   U.stops = function (trip, opt) {
     opt = opt || {};
-    var stops = opt.stops || trip.stops, day = E.tripDay(trip), cargo = E.cargoOf(trip).concat(opt.extra || []);
-    var live = !opt.stops && ['confirmed', 'loading', 'transit', 'done'].indexOf(trip.status) >= 0, ex = trip.exec || {}, delay = trip.delayMin || 0;
-    var html = '<ol class="stops">', lastPick = -1;
-    stops.forEach(function (s, i) { if (s.kind === 'pickup') lastPick = i; });
-    stops.forEach(function (s, i) {
-      var l = TS.LOCS[s.loc], fresh = !!opt.stops && !trip.stops.some(function (t) { return t.loc === s.loc && t.kind === s.kind; });
-      var o = ownersAt(cargo, s), cls = s.kind === 'via' ? 'via' : o.AGS && o.SPX ? 'both' : o.AGS ? 'ags' : o.SPX ? 'spx' : '';
-      var act = s.act || {}, gone = act.depart != null, here = live && ex.i === i && ex.phase === 'at';
-      if (i > 0) {
-        var rests = E.rests(stops[i - 1].loc, s.loc);
-        html += '<li class="leg' + (i === lastPick + 1 ? ' go' : '') + '"><i class="lg">Leg ' + i + '</i>' + (i === lastPick + 1 ? '<b>发车 ' + E.tRel(stops[i - 1].depart, day) + '</b> · ' : '') +
-          E.num(E.miles(stops[i - 1].loc, s.loc)) + ' mi · 约 ' + E.dur(E.legMin(stops[i - 1].loc, s.loc)) + (rests ? '（含 ' + rests + ' 次休息）' : '') + '</li>';
-      }
-      var chips = '';
-      ['AGS', 'SPX'].forEach(function (co) { if (o[co]) chips += U.co(co, o[co] + ' 板'); });
-      var time, small = '';
-      if (s.kind === 'pickup') time = E.tRel(s.arrive, day) + '–' + E.hm(s.depart);
-      else time = '预计 ' + E.tRel(s.arrive + (live && act.arrive == null ? delay : 0), day);
-      if (live && s.kind !== 'pickup' && delay && act.arrive == null) small = '<small class="late">原定 ' + E.tRel(s.arrive, day) + '，晚 ' + delay + ' 分钟</small>';
-      if (act.arrive != null) {
-        var lateBy = act.arrive - s.arrive;
-        small = '<small class="' + (lateBy > 10 ? 'late' : 'okk') + '">实际 ' + E.tRel(act.arrive, day) + ' 到' + (gone ? ' · ' + E.hm(act.depart) + (s.kind === 'pickup' ? ' 离开' : s.kind === 'via' ? ' 离开' : ' 卸完') : '') + '</small>';
-      }
-      var tags = (fresh ? '<span class="tag sun">拟新增</span>' : s.added ? '<span class="tag">加停' + (s.by ? ' · ' + TS.CO[s.by].name : '') + '</span>' : '') + (here ? '<span class="tag accent">' + ic('truck') + '车辆在此</span>' : '');
-      html += '<li class="stop' + (fresh ? ' new' : '') + (here ? ' now' : '') + '"><span class="n ' + (s.kind === 'pickup' ? 'pick ' : '') + cls + (gone ? ' past' : '') + '">' + (gone ? ic('check') : (i + 1)) + '</span>' +
-        '<div><h4><span class="kind">' + KIND[s.kind] + '</span>' + esc(l.name) + tags + '</h4>' +
-        '<div class="sub">' + esc(l.city) + (s.kind === 'via' && s.note ? ' · ' + esc(s.note) : '') + '</div>' + (chips ? '<div class="load">' + (s.kind === 'pickup' ? '装' : '卸') + chips + '</div>' : '') + '</div>' +
-        '<div class="time"><b>' + time + '</b>' + small + '</div>' + (opt.after ? opt.after(s, i) : '') + '</li>';
-    });
-    return html + '</ol>';
+    var o = E.origin(trip), d = E.dest(trip), day = E.tripDay(trip), live = S.running(trip), delay = trip.delayMin || 0, rests = E.rests(o.loc, d.loc);
+    function stop(s, n, kind, time, small, gone) {
+      var l = TS.LOCS[s.loc];
+      return '<li class="stop"><span class="n ' + (n === 1 ? 'pick ' : '') + (gone ? ' past' : '') + '">' + (gone ? ic('check') : n) + '</span>' +
+        '<div><h4><span class="kind">' + kind + '</span>' + esc(l.name) + '</h4><div class="sub">' + esc(l.city) + '</div><div class="load">' + (n === 1 ? '装' : '卸') + chips(trip) + '</div></div>' +
+        '<div class="time"><b>' + time + '</b>' + small + '</div>' + (opt.after ? opt.after(s) : '') + '</li>';
+    }
+    var oa = o.act || {}, da = d.act || {}, s1 = '', s2 = '';
+    if (oa.load != null) s1 = '<small class="okk">' + E.tRel(oa.load, day) + ' 装好' + (oa.depart != null ? ' · ' + E.tRel(oa.depart, day) + ' 发车' : '') + '</small>';
+    if (da.arrive != null) s2 = '<small class="' + (da.arrive - d.arrive > 60 ? 'late' : 'okk') + '">实际 ' + E.tRel(da.arrive, day) + ' 收货</small>';
+    else if (live && delay) s2 = '<small class="late">原定 ' + E.tRel(d.arrive, day) + '，晚 ' + delay + ' 分钟</small>';
+    return '<ol class="stops">' + stop(o, 1, '起点', '装车 ' + E.tRel(o.arrive, day) + '–' + E.hm(o.depart), s1, oa.depart != null) +
+      '<li class="leg go"><b>发车 ' + E.tRel(o.depart, day) + '</b> · ' + E.num(E.miles(o.loc, d.loc)) + ' mi · 约 ' + E.dur(E.legMin(o.loc, d.loc)) + (rests ? '（含 ' + rests + ' 次休息）' : '') + '</li>' +
+      stop(d, 2, '终点', '预计 ' + E.tRel(d.arrive + (live && da.arrive == null ? delay : 0), day), s2, da.arrive != null) + '</ol>';
   };
 
-  /* the whole route on one line: where, when, what goes on and off */
-  U.strip = function (trip) {
-    var day = E.tripDay(trip), cargo = E.cargoOf(trip), ex = trip.exec || {}, delay = trip.delayMin || 0;
-    var live = ['confirmed', 'loading', 'transit', 'done'].indexOf(trip.status) >= 0;
-    return '<ol class="strip">' + trip.stops.map(function (s, i) {
-      var act = s.act || {}, gone = act.depart != null || trip.status === 'done', here = live && ex.i === i && ex.phase === 'at', o = ownersAt(cargo, s), what = '';
-      ['AGS', 'SPX'].forEach(function (co) { if (o[co]) what += '<span class="co ' + TS.CO[co].cls + '">' + TS.CO[co].name + ' ' + (s.kind === 'pickup' ? '+' : '−') + o[co] + '</span>'; });
-      return '<li class="' + (gone ? 'done' : here ? 'now' : '') + '"><span class="pt">' + (gone ? ic('check') : here ? ic('truck') : (i + 1)) + '</span><b>' + TS.LOCS[s.loc].code + '</b>' +
-        '<small>' + E.tRel((act.arrive != null ? act.arrive : s.arrive + (live && s.kind !== 'pickup' ? delay : 0)), day) + '</small><span class="wh2">' + (what || KIND[s.kind]) + '</span></li>';
+  /* the four steps on the floor: getting ready, loading, leaving, arriving. With the time it was done, or is planned */
+  U.dockSteps = function (trip) {
+    var o = E.origin(trip), d = E.dest(trip), oa = o.act || {}, da = d.act || {}, day = E.tripDay(trip), left = S.tripTasks(trip.id, 'ags_ops').concat(S.tripTasks(trip.id, 'spx_ops')).filter(function (t) { return t.type === 'wh_stage'; });
+    var ready = oa.load != null || (left.length > 0 && left.every(function (t) { return t.status === 'done'; })), live = S.running(trip);
+    var list = [['备货', ready, ready && left.length ? Math.max.apply(null, left.map(function (t) { return t.doneAt; })) : o.arrive - 15], ['装车', oa.load != null, oa.load != null ? oa.load : o.arrive],
+      ['发车', oa.depart != null, oa.depart != null ? oa.depart : o.depart], ['到达', da.arrive != null, da.arrive != null ? da.arrive : d.arrive + (trip.delayMin || 0)]], now = -1;
+    if (live) list.some(function (x, i) { if (!x[1]) { now = i; return true; } return false; });
+    return '<ol class="strip">' + list.map(function (x, i) {
+      return '<li class="' + (x[1] ? 'done' : i === now ? 'now' : '') + '"><span class="pt">' + (x[1] ? ic('check') : i + 1) + '</span><b>' + x[0] + '</b><small>' + E.tRel(x[2], day) + '</small></li>';
     }).join('') + '</ol>';
   };
 
@@ -617,12 +470,13 @@
   U.next = function (trip, btn) {
     var n = S.nextStep(trip);
     if (!n) return '<div class="next calm">' + ic(trip.status === 'canceled' ? 'x' : 'okc') + '<div class="who"><b>' + (trip.status === 'canceled' ? '这趟车已取消' : '这趟车已处理完') + '</b></div></div>';
-    var r = S.seatOf(n), mine = S.mine(n), due = '', k = r.kind;
+    var r = TS.ROLES[n.role], mine = S.mine(n), due = '';
     if (n.due != null) { var d = E.due(n.due, S.now()), late = d.late && !n.wait; due = '<small class="' + (late ? 'late' : '') + '">' + (late ? d.text : '截止 ' + E.dt(n.due)) + '</small>'; }
-    var to = k === 'wh' || k === 'driver' ? r.home : S.canSee(n.role, trip, n.branch || null) ? '#/trip/' + trip.id : '';
-    return '<div class="next' + (mine ? ' mine' : '') + '">' + U.av(r, 'sm') + '<div class="who"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b><span>' + esc(n.text) + '</span>' + due + '</div>' +
-      '<div class="end">' + (btn || '') + (mine ? '' : U.btn(asLabel(r), 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small' + (across(r) ? '' : ' ghost'), 'swap')) + '</div></div>';
+    return '<div class="next' + (mine ? ' mine' : '') + '">' + U.av(n.role, 'sm') + '<div class="who"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b><span>' + esc(n.text) + '</span>' + due + '</div>' +
+      '<div class="end">' + (btn || '') + (mine ? '' : U.btn(asLabel(r), 'seat', { role: n.role, to: U.placeFor(n.role, trip) }, 'small' + (across(r) ? '' : ' ghost'), 'swap')) + '</div></div>';
   };
+  /* where a role would look at this trip */
+  U.placeFor = function (roleId, trip) { return TS.ROLES[roleId].kind === 'wh' ? '#/warehouse?t=' + trip.id : S.canSee(roleId, trip) ? '#/trip/' + trip.id : ''; };
   /* the other company's office is the one people ask about: "what do they see?" */
   function across(r) { var me = S.role(); return me.kind === 'ops' && r.kind === 'ops' && r.co !== me.co; }
   function asLabel(r) { return across(r) ? '看 ' + TS.CO[r.co].name + ' 看到的页面' : '切到 ' + r.label; }
@@ -630,9 +484,9 @@
   U.nextLine = function (trip, canApply) {
     var n = S.nextStep(trip);
     if (!n) return '<div class="card-next idle">' + ic(trip.status === 'canceled' ? 'x' : 'okc') + '<span>' + (trip.status === 'canceled' ? '已取消' : '已处理完') + '</span></div>';
-    var r = S.seatOf(n), mine = S.mine(n);
+    var mine = S.mine(n);
     if (canApply && !mine) return '<div class="card-next can">' + ic('send') + '<span class="txt"><b>可以申请搭车</b></span></div>';
-    return '<div class="card-next' + (mine ? ' mine' : '') + '">' + U.av(r, 'xs') + '<span class="txt"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b> ' + esc(n.text) + '</span></div>';
+    return '<div class="card-next' + (mine ? ' mine' : '') + '">' + U.av(n.role, 'xs') + '<span class="txt"><b>' + (mine ? '轮到你' : '等 ' + TS.ROLES[n.role].label) + '</b> ' + esc(n.text) + '</span></div>';
   };
 
   /* ------------------------------------------------- verdict of a request */
@@ -648,17 +502,11 @@
     }).join('') + '</div>';
   };
   U.impact = function (ev) {
-    var p = ev.plan, t = [];
-    if (p.addPickup) t.push('<span class="tag accent">' + ic('plus') + '加 1 个提货点</span>');
-    if (p.addDrop) t.push('<span class="tag accent">' + ic('plus') + '加 1 个送货点</span>');
-    if (p.departNow !== p.departWas) t.push('<span class="tag">' + ic('clock') + '发车 ' + E.hm(p.departWas) + ' → ' + E.hm(p.departNow) + '</span>');
-    t.push('<span class="tag">' + ic('pin') + '预计 ' + E.dt(p.etaDest) + ' 到 ' + TS.LOCS[ev.cargo.to].code + '</span>');
-    if (p.addMiles) t.push('<span class="tag">' + ic('route') + '全程 +' + p.addMiles + ' mi</span>');
-    return '<div class="impact">' + t.join('') + '</div>';
+    return '<div class="impact"><span class="tag">' + ic('box') + '占 ' + E.pos(ev.need) + ' 个板位</span><span class="tag">' + ic('pin') + '预计 ' + E.dt(ev.plan.etaDest) + ' 到 ' + TS.LOCS[ev.plan.to].code + '</span></div>';
   };
 
   /* ---------------------------------------------------------------- tasks */
-  var TASK_ICON = { complete_draft: 'edit', publish: 'share', approve_request: 'inbox', revise_request: 'edit', wh_stage: 'box', wh_load: 'truck', wh_receive: 'wh', driver_ack: 'route',
+  var TASK_ICON = { complete_draft: 'edit', publish: 'share', approve_request: 'inbox', revise_request: 'edit', wh_stage: 'box', wh_load: 'layers', wh_depart: 'truck', wh_receive: 'wh',
                     handle_exception: 'alert', issue_bill: 'file', confirm_bill: 'file', settle_bill: 'dollar', cw_push: 'upload' };
   U.taskIcon = function (t) { return TASK_ICON[t.type] || 'clip'; };
   U.taskActs = function (t) {
@@ -672,10 +520,10 @@
           ? b('接受', 'req-accept', { req: q.id }, 'small primary', 'check') + b('看装载图', 'go', { to: '#/trip/' + t.trip + '?f=share' }, 'small')
           : b('去审批', 'go', { to: '#/trip/' + t.trip + '?f=share' }, 'small primary', 'inbox');
       case 'revise_request': return b('修改申请', 'go', { to: '#/trip/' + t.trip + '/apply' }, 'small primary', 'edit');
-      case 'wh_stage': return b('确认已备货', 'wh-stage', { task: t.id }, 'small primary', 'check');
-      case 'wh_load': return b('确认已装车', 'wh-load-open', { task: t.id }, 'small primary', 'check');
-      case 'wh_receive': return b('确认已收货', 'wh-recv-open', { task: t.id }, 'small primary', 'check');
-      case 'driver_ack': return b('确认行程', 'driver-ack', { task: t.id }, 'small primary', 'check');
+      case 'wh_stage': return b('已备货', 'wh-stage', { task: t.id }, 'small primary', 'check');
+      case 'wh_load': return b('装车', 'wh-load-open', { trip: t.trip }, 'small primary', 'layers');
+      case 'wh_depart': return b('发车', 'wh-go-open', { trip: t.trip }, 'small primary', 'truck');
+      case 'wh_receive': return b(TS.ROLES[t.role].kind === 'wh' ? '收货' : '确认送达', 'wh-recv-open', { trip: t.trip }, 'small primary', 'check');
       case 'handle_exception': return b('标记已处理', 'exc-open', { trip: t.trip, exc: t.data.exc }, 'small primary', 'check');
       case 'issue_bill': return b('核对并出账', 'go', { to: '#/trip/' + t.trip + '?f=money' }, 'small primary', 'file');
       case 'confirm_bill': return b('确认账单', 'bill-confirm', { trip: t.trip }, 'small primary', 'check');
@@ -687,9 +535,9 @@
   /* opt.trip: name the trip; opt.nudge: offer a reminder on somebody else's task */
   U.task = function (t, opt) {
     opt = opt || {};
-    var r = S.seatOf(t), done = t.status === 'done', mine = !done && S.mine(t);
-    var m = '<span>' + U.av(r, 'xs') + r.label + ' · ' + esc(r.person) + '</span>';
-    if (done) m += '<span>完成于 ' + E.dt(t.doneAt) + (t.doneBy ? ' · ' + esc(t.doneBy) : '') + '</span>';
+    var done = t.status === 'done', mine = !done && S.mine(t);
+    var m = '<span>' + U.av(t.role, 'xs') + TS.ROLES[t.role].label + '</span>';
+    if (done) m += '<span>完成于 ' + E.dt(t.doneAt) + '</span>' + (t.doneBy ? U.mail(t.doneBy) : '');
     else { var d = E.due(t.due, S.now()); m += '<span>截止 ' + E.dt(t.due) + '</span><span class="' + (d.late ? 'late' : '') + '">' + d.text + '</span>'; }
     if (opt.trip) { var trip = S.trip(t.trip); m += '<span><a href="#/trip/' + t.trip + '">' + t.trip + ' · ' + esc(E.lane(trip)) + '</a></span>'; }
     if (!done && t.nudges) m += '<span class="nudged">' + ic('bell') + '已提醒 ' + t.nudges + ' 次</span>';
@@ -734,10 +582,9 @@
     while (box.children.length > 3) box.removeChild(box.firstChild);
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, o.btn ? 9000 : 5000);
   };
-  /* after a step that hands the trip to someone else: offer to look at it as them. who: { role, branch } or "role@branch" */
+  /* after a step that hands the trip to someone else: offer to look at it as them. who: a role, or something addressed to one */
   U.handoff = function (text, who, to) {
-    if (typeof who === 'string') { var p = who.split('@'); who = { role: p[0], branch: p[1] || null }; }
-    var r = S.seatOf(who);
-    U.toast(text, { btn: { label: asLabel(r), act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
+    var id = typeof who === 'string' ? who : who.role;
+    U.toast(text, { btn: { label: asLabel(TS.ROLES[id]), act: 'seat', data: { role: id, to: to || '' } } });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

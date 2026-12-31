@@ -53,8 +53,8 @@
     if (num(f.pallets) && f.pallets > 0) { p.pallets = Math.round(f.pallets); drop(p.missing, 'pallets'); }
     if (num(f.weight_lbs) && f.weight_lbs > 0) p.weight = Math.round(f.weight_lbs);
     var o = code(f.origin);
-    if (o && TS.BRANCHES[o]) p.fromHub = o;
-    p.from = TS.whOf(p.owner, p.fromHub);
+    if (o && TS.BRANCHES[o]) { p.fromHub = o; drop(p.missing, 'from'); }
+    if (p.fromHub) p.from = TS.whOf(p.owner, p.fromHub);
     var d = code(f.destination);
     if (d && TS.BRANCHES[d] && d !== p.fromHub) { p.to = TS.whOf(p.owner, d); p.toHub = d; }
     else if (d && TS.LOCS['ST_' + d]) { p.to = 'ST_' + d; p.toHub = null; }
@@ -96,7 +96,7 @@
     var rules = E.parse(text, ctx);
     if (!online || !AI.st.configured) return Promise.resolve({ p: rules, by: 'rules' });
     var hubs = TS.BRANCH_ORDER.slice(), stations = TS.STATIONS.map(function (id) { return TS.LOCS[id].code; });
-    return call('POST', '/api/ai/parse', { text: text, co: ctx.co, branch: ctx.branch, today: isoToday(), hubs: hubs, stations: stations }).then(function (j) {
+    return call('POST', '/api/ai/parse', { text: text, co: ctx.co, today: isoToday(), hubs: hubs, stations: stations }).then(function (j) {
       if (!j || !j.ok || !j.fields) return { p: rules, by: 'rules', note: (j && j.error ? j.error : 'OpenAI 没有给出结果。') + ' 这一次改用本地规则解析。' };
       try { return { p: AI.merge(rules, j.fields), by: 'openai', model: j.model }; }
       catch (e) { return { p: E.parse(text, ctx), by: 'rules', note: 'OpenAI 的回答无法使用，这一次改用本地规则解析。' }; }

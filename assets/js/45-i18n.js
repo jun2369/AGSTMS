@@ -43,7 +43,7 @@
     [/(\d+)\s*天(?![\u4E00-\u9FFF])/g, '$1 d'],
     [/(AGS|SpeedX) ([A-Z]{3}) 仓(?!库)/g, '$1 $2 WH'],
     [/([A-Z]{3}) 站(?![点内台长位])/g, '$1 station'],
-    [/(AGS|SpeedX) 运营/g, '$1 Ops'], [/(AGS|SpeedX) 仓库/g, '$1 Warehouse'], [/AGS 财务 \/ 管理员/g, 'AGS Finance / Admin'], [/司机 \/ 调度/g, 'Driver / Dispatch'],
+    [/(AGS|SpeedX) 运营/g, '$1 Ops'], [/(AGS|SpeedX) 仓库/g, '$1 Warehouse'], [/AGS 财务/g, 'AGS Finance'],
     [/(芝加哥|洛杉矶|纽约|达拉斯|亚特兰大)站?/g, function (m, c) { return CITY[c]; }]
   ];
   function vary(s) {
@@ -93,7 +93,7 @@
   var WIDE = { '，': ', ', '、': ', ', '。': '. ', '：': ': ', '；': '; ', '（': ' (', '）': ') ', '！': '! ', '？': '? ', '「': '"', '」': '"', '『': '"', '』': '"',
                '《': '"', '》': '"', '～': '~', '【': '[', '】': '] ', '　': ' ' };
   function ascii(s) { return s.replace(/[，、。：；（）！？「」『』《》～【】　]/g, function (c) { return WIDE[c]; }); }
-  var ONE = /\b1 (?:more )?(pallets|positions|trips|trucks|stops|bookings|orders|requests|tasks|items|lines|parties|pieces|legs|stations|docks|bills|charges|comments|replies|notes|times|changes|rows|shipments|files|reminders|messages|skids|packages|cartons|rests)\b/g;
+  var ONE = /\b1 (?:more )?(pallets|labels|photos|recipients|positions|trips|trucks|stops|bookings|orders|requests|tasks|items|lines|parties|pieces|legs|stations|docks|bills|charges|comments|replies|notes|times|changes|rows|shipments|files|reminders|messages|skids|packages|cartons|rests)\b/g;
   function tidy(s) {
     return s.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:!?)\]])/g, '$1').replace(/([(\[]) +/g, '$1')
       .replace(/\b([A-Za-z]+(?: [A-Za-z]+)?) \1\b/gi, '$1')                         // 司机 Driver: the same word in both languages
@@ -136,16 +136,13 @@
   function sentence(s) { return cut(s, /([。；！？\n])/, clause, function (d) { return d === '\n' ? '\n' : WIDE[d]; }); }
   function whole(s) { return cut(s, /(\s*·\s*)/, sentence, function (d) { return d; }); }
 
-  /* a seat (AGS Ops · ORD) is one name: it is not cut at its dot, so "等 AGS 仓库 · ORD 收货" is looked up as "等{}收货" */
-  var SEAT = /\b((?:AGS|SpeedX) (?:Ops|Warehouse)) · ([A-Z]{3})\b/g, HOLD = '\u2063';
-
   /* one text node or one attribute, Chinese in, English out (Chinese again where the table has nothing) */
   I.tr = function (s) {
     if (!s || !HAN.test(s)) return s;
     var lead = /^\s*/.exec(s)[0], trail = /\s*$/.exec(s)[0];
     var core = s.slice(lead.length, s.length - trail.length), exact = table()[core.replace(/\s+/g, '')];
     if (exact != null) return lead + exact + trail;
-    return lead + tidy(whole(vary(core).replace(SEAT, '$1' + HOLD + '$2')).split(HOLD).join(' · ')).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
+    return lead + tidy(whole(vary(core))).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
   };
   /* for the few places that put text on the page themselves */
   I.t = function (s) { return I.lang === 'en' ? I.tr(s) : s; };

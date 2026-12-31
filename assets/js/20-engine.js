@@ -107,10 +107,27 @@
   };
   E.destText = function (trip) { return E.codes(E.drops(trip)).join(' · '); };
   E.lane = function (trip) { var c = E.codes(trip.stops); return c[0] + ' → ' + c[c.length - 1]; };
-  /* how a trip concerns a station: it leaves from there, or it calls there on the way */
-  E.dirFor = function (trip, branch) {
-    if (TS.hubOf(trip.stops[0].loc) === branch) return 'out';
-    return trip.stops.some(function (s) { return TS.hubOf(s.loc) === branch; }) ? 'in' : null;
+  E.origin = function (trip) { return trip.stops[0]; };
+  E.dest = function (trip) { return trip.stops[trip.stops.length - 1]; };
+  /* how a trip concerns a station: it leaves from there, or it goes there */
+  E.dirFor = function (trip, hub) {
+    return TS.hubOf(E.origin(trip).loc) === hub ? 'out' : TS.hubOf(E.dest(trip).loc) === hub ? 'in' : null;
+  };
+
+  /* ---------------------------------------------------------------- labels */
+  /* One label to a pallet, numbered company by company over the whole truck: AGS-1, AGS-2, ... SPEEDX-1, SPEEDX-2, ...
+     The numbers go by the planned count, so no label changes its number when a pallet is missing at loading; a pallet
+     that was not planned gets a number after the last one. */
+  E.labels = function (trip) {
+    var n = {}, of = {}, out = [], more = [];
+    function make(c, extra, missing) {
+      n[c.owner] = (n[c.owner] || 0) + 1;
+      return { co: c.owner, no: n[c.owner], code: TS.CO[c.owner].tag + '-' + n[c.owner], of: extra ? null : of[c.owner], cargo: c.id, order: c.booking || '', missing: missing, extra: extra };
+    }
+    E.cargoOf(trip).forEach(function (c) { of[c.owner] = (of[c.owner] || 0) + c.pallets; });
+    E.cargoOf(trip).forEach(function (c) { for (var i = 0; i < c.pallets; i++) out.push(make(c, false, c.actual != null && i >= c.actual)); });
+    E.cargoOf(trip).forEach(function (c) { for (var i = c.pallets; c.actual != null && i < c.actual; i++) more.push(make(c, true, false)); });
+    return out.concat(more).sort(function (a, b) { return (a.co === b.co ? 0 : a.co === trip.owner ? -1 : 1) || a.no - b.no; });
   };
 
   /* ------------------------------------------------------------ the trailer */
@@ -337,7 +354,7 @@
     var used = groups.reduce(function (n, g) { return n + g.need; }, 0);
     var proposedPos = groups.reduce(function (n, g) { return n + (g.proposed ? g.need : 0); }, 0);
     var freeAll = slots.length;
-    var reserve = Math.max(0, Math.min((trip.share && trip.share.reserve) || 0, freeAll));
+    var reserve = trip.share && trip.share.open ? Math.max(0, Math.min(trip.share.reserve || 0, freeAll)) : 0;      // kept back only while the space is on offer
     slots.forEach(function (sl2, i) { sl2.state = i < reserve ? 'reserved' : 'free'; });
 
     /* blocks: freight nearer the doors that leaves later than freight deeper in. stuck: freight that is loaded later than
@@ -502,48 +519,12 @@
   };
 
   /* --------------------------------------------------- trying a request out */
-  /* The route with this pickup and this destination added where they cost least. */
+  /* A truck runs from its origin to its destination and stops nowhere else, so freight can ride it only when it goes the
+     same way. It is loaded at the truck's own dock and taken off at the truck's destination, whichever dock it comes from. */
   E.planStops = function (trip, from, to) {
-    var stops = trip.stops.map(function (s) { return Object.assign({}, s); });
-    var addPickup = !stops.some(function (s) { return s.kind === 'pickup' && s.loc === from; });
-    var addDrop = !stops.some(function (s) { return s.kind === 'drop' && s.loc === to; });
-    var pickMiles = 0, dropMiles = 0;
-    if (addPickup) {
-      var last = -1;
-      stops.forEach(function (s, i) { if (s.kind === 'pickup') last = i; });
-      pickMiles = E.miles(stops[last].loc, from);
-      stops.splice(last + 1, 0, { loc: from, kind: 'pickup', dwell: R.addedPickupDwell, added: true });
-    }
-    if (addDrop) {
-      var first = 1;                                   // anywhere after the last pickup, steps on the way included
-      stops.forEach(function (s, i) { if (s.kind === 'pickup') first = i + 1; });
-      var cands = [];
-      for (var pos = first; pos <= stops.length; pos++) {
-        var prev = stops[pos - 1], next = stops[pos];
-        cands.push({ pos: pos, extra: E.miles(prev.loc, to) + (next ? E.miles(to, next.loc) - E.miles(prev.loc, next.loc) : 0) });
-      }
-      var least = Math.min.apply(null, cands.map(function (c) { return c.extra; }));
-      /* freight picked up last stands at the doors: it comes off first whenever that costs no more than a few miles */
-      var best = cands.filter(function (c) { return c.extra <= least + (addPickup ? R.nearby : 0); })[0];
-      dropMiles = best.extra;
-      stops.splice(best.pos, 0, { loc: to, kind: 'drop', dwell: R.dropDwell, added: true });
-    }
-    var sched = E.schedule(stops, trip.stops[0].arrive);
-    var delays = [];
-    trip.stops.forEach(function (o) {
-      if (o.kind !== 'drop') return;
-      var n = sched.filter(function (s) { return s.kind === 'drop' && s.loc === o.loc; })[0];
-      delays.push({ loc: o.loc, was: o.arrive, now: n.arrive, diff: n.arrive - o.arrive });
-    });
-    var pickStop = sched.filter(function (s) { return s.kind === 'pickup' && s.loc === from; })[0];
-    var dropStop = sched.filter(function (s) { return s.kind === 'drop' && s.loc === to; })[0];
-    return {
-      stops: sched, addPickup: addPickup, addDrop: addDrop, pickMiles: pickMiles, dropMiles: dropMiles,
-      addMiles: E.routeMiles(sched) - E.routeMiles(trip.stops),
-      departWas: E.departAt(trip.stops), departNow: E.departAt(sched),
-      pickupAt: pickStop.arrive, pickupUntil: pickStop.depart, etaDest: dropStop.arrive,
-      delays: delays, maxDelay: delays.reduce(function (m, d) { return Math.max(m, d.diff); }, 0)
-    };
+    var o = E.origin(trip), d = E.dest(trip);
+    return { stops: trip.stops, from: o.loc, to: d.loc, sameFrom: TS.hubOf(from) === TS.hubOf(o.loc), sameTo: TS.hubOf(to) === TS.hubOf(d.loc),
+             pickupAt: o.arrive, pickupUntil: o.depart, etaDest: d.arrive };
   };
 
   var LV = { ok: 0, review: 1, no: 2 };
@@ -557,21 +538,20 @@
      req: { owner, pallets, stackable, ptype, weight, from, to, day, readyAt, dueBy, fragile } */
   E.evaluate = function (trip, req, ctx) {
     ctx = ctx || {};
+    var plan = E.planStops(trip, req.from, req.to);
     var cargo = {
       id: '__new', owner: req.owner, ref: req.ref || '拟加入', desc: req.desc || '', pallets: req.pallets, stackable: !!req.stackable,
       ptype: req.ptype || 'std', h: req.h, weight: req.weight != null && req.weight !== '' ? Number(req.weight) : req.pallets * R.defaultLbs,
-      from: req.from, to: req.to
+      from: plan.from, to: plan.to
     };
-    var plan = E.planStops(trip, req.from, req.to);
     var base = E.loadPlan(trip);
-    var lp = E.loadPlan(trip, { extra: [cargo], stops: plan.stops });
+    var lp = E.loadPlan(trip, { extra: [cargo] });
     var veh = E.veh(trip), need = E.positionsFor(cargo, veh);
     var freeAll = base.freeAll;
     var open = trip.share ? Math.max(0, Math.min(trip.share.positions, base.free)) : 0;
     var rs = [];
     function add(k, lv, title, text) { rs.push({ k: k, lv: lv, title: title, text: text }); }
-    var toName = E.locLabel(req.to), fromName = E.locLabel(req.from), tripDay = E.tripDay(trip);
-    function who(c) { return TS.CO[c.owner].name + ' 送 ' + TS.LOCS[c.to].code + ' 的 ' + c.pallets + ' 板'; }
+    var fromName = E.locLabel(plan.from), toName = E.locLabel(plan.to), tripDay = E.tripDay(trip);
 
     /* space */
     if (need > freeAll) add('space', 'no', '空间', '需要 ' + E.pos(need) + ' 个板位，车上只剩 ' + freeAll + ' 个，装不下。');
@@ -584,24 +564,11 @@
     if (wAfter > base.maxLbs) add('weight', 'no', '重量', '加上这批货总重约 ' + E.num(wAfter) + ' lbs，超过限重 ' + E.num(base.maxLbs) + ' lbs。');
     else add('weight', 'ok', '重量', '加上这批货总重约 ' + E.num(wAfter) + ' lbs，在限重 ' + E.num(base.maxLbs) + ' lbs 以内' + (assumed ? '（未填重量，按 ' + R.defaultLbs + ' lbs/板 估算）' : '') + '。');
 
-    /* destination */
-    if (!plan.addDrop) add('route', 'ok', '路线', toName + ' 已在这趟车的路线上，不用绕行。');
-    else if (plan.dropMiles <= R.nearby && trip.stops.some(function (s) { return s.kind === 'drop' && TS.hubOf(s.loc) === TS.hubOf(req.to); })) {
-      var near = !!(trip.share && trip.share.allowDrop);
-      add('route', near ? 'ok' : 'review', '路线', toName + ' 和这趟车的卸货点在同一个站，多停 1 站（约 +' + plan.dropMiles + ' mi，后面的站晚到约 ' + E.dur(plan.maxDelay) + '）。' +
-        (near ? '发起方已允许就近加送。' : '发起方没有开放加送，需要人工确认。'));
-    }
-    else if (plan.dropMiles <= R.detourReview) add('route', 'review', '路线', toName + ' 不在现有路线上，要增加 1 个送货点：绕行约 +' + plan.dropMiles + ' mi，后面的站晚到约 ' + E.dur(plan.maxDelay) + '。');
-    else add('route', 'no', '路线', toName + ' 偏离现有路线约 +' + plan.dropMiles + ' mi，明显不顺路。');
-
-    /* pickup */
-    if (!plan.addPickup) add('pickup', 'ok', '提货', fromName + ' 已是这趟车的提货点。');
-    else {
-      var allowed = !!(trip.share && trip.share.allowPickup);
-      add('pickup', allowed ? 'ok' : 'review', '提货',
-        '要在 ' + fromName + ' 增加 1 个提货点（约 +' + plan.pickMiles + ' mi，车辆预计 ' + E.hm(plan.pickupAt) + ' 到仓）；整车发车从 ' +
-        E.hm(plan.departWas) + ' 推迟到 ' + E.hm(plan.departNow) + '。' + (allowed ? '发起方已允许就近加提。' : '发起方没有开放加提，需要人工确认。'));
-    }
+    /* the way it goes */
+    if (plan.sameFrom && plan.sameTo) add('route', 'ok', '路线', '和这趟车一样，都是 ' + E.lane(trip) + '。');
+    else add('route', 'no', '路线', '这趟车只跑 ' + E.lane(trip) + '，中途不停；这批货是 ' + (TS.hubOf(req.from) || '?') + ' → ' + (TS.hubOf(req.to) || '?') + '。');
+    /* two companies: the freight changes hands at both docks */
+    if (req.owner !== trip.owner && plan.sameFrom && plan.sameTo) add('dock', 'ok', '交接', '货送到 ' + fromName + ' 装车，到站后在 ' + toName + ' 提货。');
 
     /* time */
     if (req.day != null && req.day !== tripDay) {
@@ -611,7 +578,7 @@
       if (req.readyAt <= plan.pickupAt) add('ready', 'ok', '时间', '货物 ' + E.tRel(req.readyAt, tripDay) + ' 备好，早于车辆到仓的 ' + E.hm(plan.pickupAt) + '。');
       else if (req.readyAt <= plan.pickupUntil + 30) add('ready', 'review', '时间', '货物 ' + E.tRel(req.readyAt, tripDay) + ' 才备好，车辆 ' + E.hm(plan.pickupAt) + ' 到仓，要等约 ' + E.dur(req.readyAt - plan.pickupAt) + '。');
       else add('ready', 'no', '时间', '提货时间冲突：货物 ' + E.tRel(req.readyAt, tripDay) + ' 才备好，车辆 ' + E.hm(plan.pickupUntil) + ' 就要离开。');
-    } else add('ready', 'ok', '时间', '车辆预计 ' + E.hm(plan.pickupAt) + ' 到 ' + fromName + '，请在此之前备好货。');
+    } else add('ready', 'ok', '时间', E.hm(plan.pickupAt) + ' 在 ' + fromName + ' 开始装车，请在此之前把货送到。');
     if (req.dueBy != null && req.dueBy !== '') {
       if (plan.etaDest <= req.dueBy) add('due', 'ok', '时间', '预计 ' + E.dt(plan.etaDest) + ' 到 ' + toName + '，早于要求的 ' + E.dt(req.dueBy) + '。');
       else if (plan.etaDest <= req.dueBy + 60) add('due', 'review', '时间', '预计 ' + E.dt(plan.etaDest) + ' 到 ' + toName + '，比要求的 ' + E.dt(req.dueBy) + ' 晚约 ' + E.dur(plan.etaDest - req.dueBy) + '。');
@@ -620,13 +587,6 @@
     if (trip.share && trip.share.deadline != null && ctx.now != null && ctx.now > trip.share.deadline) {
       add('deadline', 'review', '时间', '已过申请截止时间（' + E.dt(trip.share.deadline) + '），需要直接联系发起方。');
     }
-
-    /* unloading order */
-    var bl = lp.blocks.filter(function (b) { return b.blocked.cargo.id === '__new' || b.by.cargo.id === '__new'; });
-    if (bl.length) {
-      add('order', 'review', '装卸顺序', '到 ' + E.locLabel(bl[0].blocked.cargo.to) + ' 卸货时，靠车尾的「' + who(bl[0].by.cargo) + '」会挡住「' + who(bl[0].blocked.cargo) +
-        '」。需要调整提货顺序，或在该站倒板。');
-    } else add('order', 'ok', '装卸顺序', '后卸的货靠车头，各站卸货互不阻挡。');
 
     /* the freight itself */
     var pt = E.ptype(cargo);
@@ -642,23 +602,21 @@
       rs.forEach(function (r) { if (r.lv === lv && seen.indexOf(r.title) < 0) seen.push(r.title); });
       return seen.join('、');
     }
-    var summary = level === 'ok' ? '路线顺路、空间足够，搭车后还剩 ' + E.pos(Math.floor(open - need)) + ' 个可申请板位。'
+    var summary = level === 'ok' ? '路线一致、空间足够，搭车后还剩 ' + E.pos(Math.floor(open - need)) + ' 个可申请板位。'
       : level === 'review' ? '可以提交，但这几项要人工确认：' + titles('review') + '。'
         : '不建议申请，原因：' + titles('no') + '。';
     return { level: level, summary: summary, reasons: rs, plan: plan, lp: lp, base: base, need: need, open: open, cargo: cargo, leftOpen: Math.max(0, Math.floor(open - need)) };
   };
 
-  /* Every trip this freight could ride on, best first. Trips of the same company are offered as "your own truck". */
+  /* Every truck this freight could ride on, best first. Trucks of the same company are offered as "your own truck". */
   E.match = function (trips, req, ctx) {
-    var out = [], hub = TS.hubOf(req.from);
+    var out = [], from = TS.hubOf(req.from), to = TS.hubOf(req.to);
     trips.forEach(function (t) {
-      if (!t.stops.some(function (s) { return s.kind === 'pickup' && TS.hubOf(s.loc) === hub; })) return;     // it has to load at the freight's station
+      if (TS.hubOf(E.origin(t).loc) !== from || (to && TS.hubOf(E.dest(t).loc) !== to)) return;      // it has to go the same way
       if (t.owner === req.owner) {
         if (['draft', 'ready', 'open'].indexOf(t.status) < 0) return;                         // still being planned: freight can be added
-        if (!t.stops.some(function (s) { return s.kind === 'drop' && s.loc === req.to; })) return;
         if (req.day != null && E.tripDay(t) !== req.day) return;
-        var dock = t.stops.filter(function (s) { return s.kind === 'pickup' && s.loc === req.from; })[0];
-        if (dock && req.readyAt != null && req.readyAt !== '' && req.readyAt > dock.depart) return;      // it would leave before the freight is there
+        if (req.readyAt != null && req.readyAt !== '' && req.readyAt > E.origin(t).depart) return;      // it would leave before the freight is there
         var lp = E.loadPlan(t);
         if (lp.freeAll < E.positionsFor(req, E.veh(t))) return;
         out.push({ trip: t, own: true, level: 'own', lp: lp });
@@ -674,7 +632,7 @@
   };
 
   /* ------------------------------------------------------------------ money */
-  /* rule: { mode: per_pallet | pro_rata | per_mile, perPallet, perPalletMile, extraStop, basis: actual | planned } */
+  /* rule: { mode: per_pallet | pro_rata | per_mile | alloc, perPallet, perPalletMile, basis: actual | planned } */
   E.shareFee = function (rule, x) {
     var base, formula;
     if (rule.mode === 'alloc') {                              // the rider's share of the freight on the truck, before it is aboard
@@ -691,9 +649,7 @@
       base = x.pallets * rule.perPallet;
       formula = x.pallets + ' 板 × $' + rule.perPallet;
     }
-    var extra = (x.addedStops || 0) * rule.extraStop;
-    if (extra) formula += ' + 额外停靠 ' + x.addedStops + ' × $' + rule.extraStop;
-    return { amount: base + extra, base: base, extra: extra, formula: formula };
+    return { amount: base, formula: formula };
   };
 
   /* the fee for whoever rides on this trip, or null when nobody does */
@@ -709,10 +665,9 @@
       positions += E.positionsFor(Object.assign({}, c, { pallets: n }), E.veh(trip));
       miles = Math.max(miles, E.miles(c.from, c.to));
     });
-    var added = trip.stops.filter(function (s) { return s.added; }).length;
     var quoted = riders.every(function (c) { return c.quote != null; });
-    var f = quoted ? (function (n) { return { amount: n, base: n, extra: 0, formula: '双方议定金额' }; })(riders.reduce(function (n, c) { return n + Number(c.quote); }, 0))
-      : rule.mode === 'alloc' ? allocFee(trip, rule, useActual, added) : E.shareFee(rule, { pallets: pallets, positions: positions, capacity: E.veh(trip).positions, linehaul: (trip.cost && trip.cost.linehaul) || 0, miles: miles, addedStops: added });
+    var f = quoted ? (function (n) { return { amount: n, formula: '双方议定金额' }; })(riders.reduce(function (n, c) { return n + Number(c.quote); }, 0))
+      : rule.mode === 'alloc' ? allocFee(trip, useActual) : E.shareFee(rule, { pallets: pallets, positions: positions, capacity: E.veh(trip).positions, linehaul: (trip.cost && trip.cost.linehaul) || 0, miles: miles });
     f.pallets = pallets; f.planned = planned; f.actual = actualKnown ? actual : null; f.usedActual = useActual;
     f.rider = riders[0].owner; f.payee = trip.owner; f.estimate = !quoted && (trip.status !== 'done' || !useActual && rule.basis === 'actual');
     f.quoted = quoted; f.settle = riders[0].settle || 'bill'; f.carrier = trip.carrier || '';
@@ -761,13 +716,11 @@
     return out;
   };
   /* the ride fee when the rule is "按成本分摊": what the truck's cost spreads onto the rider's lines */
-  function allocFee(trip, rule, useActual, added) {
+  function allocFee(trip, useActual) {
     var lines = E.cargoOf(trip).map(function (c) { return useActual ? c : Object.assign({}, c, { actual: null }); });
     var a = E.allocate(lines, (trip.cost && trip.cost.linehaul) || 0, (trip.alloc && trip.alloc[trip.owner]) || {}), base = 0, pct = 0;
     a.rows.forEach(function (r) { if (r.c.owner !== trip.owner) { base += r.cost; pct += r.pct; } });
-    var extra = added * rule.extraStop, formula = '主车费用 × ' + pct.toFixed(1) + '%（搭车货物' + E.allocName(a.basis) + '的占比）';
-    if (extra) formula += ' + 额外停靠 ' + added + ' × $' + rule.extraStop;
-    return { amount: base + extra, base: base, extra: extra, formula: formula };
+    return { amount: base, formula: '主车费用 × ' + pct.toFixed(1) + '%（搭车货物' + E.allocName(a.basis) + '的占比）' };
   }
 
   /* --------------------------------------------- plain words to a request */
@@ -807,10 +760,10 @@
   /* Stands in for the language model in the mockup. It reads a request written the way people write it, in Chinese
      or as a lane line ("Lane LAX to ORD, 4 skids / 1000 kgs, ready 12/31 Morning, Client: ..., BILL / PAY trucker"):
      who, how much, from which station to where, when it is ready, the customer and how it is paid, and it says what
-     it could not find or could not tell apart. ctx: { co, branch } of whoever is typing. */
+     it could not find or could not tell apart. ctx: { co } of whoever is typing. */
   E.parse = function (text, ctx) {
     ctx = ctx || {};
-    var t = String(text || '').trim(), home = ctx.branch || 'ORD';
+    var t = String(text || '').trim();
     var out = { text: t, owner: null, pallets: null, tickets: null, fromHub: null, from: null, to: null, day: null, readyAt: null, dueBy: null, win: null,
                 stackable: null, ptype: 'std', weight: null, fragile: false, contact: '', client: '', settle: null, bill: null, pay: null,
                 notes: [], missing: [], unclear: {} };
@@ -871,10 +824,8 @@
     });
     hits.forEach(function (h) { if (!dest && h !== origin && h.linked) dest = h; });
     if (!dest) dest = hits.filter(function (h) { return h !== origin && h.kind === 'st'; })[0] || hits.filter(function (h) { return h !== origin; })[0] || null;
-    out.fromHub = origin ? origin.id : home;
-    out.from = TS.whOf(out.owner, out.fromHub);
+    if (origin) { out.fromHub = origin.id; out.from = TS.whOf(out.owner, origin.id); }
     if (origin && /^ood$/i.test(origin.word)) out.notes.push('“OOD”按 ORD 理解。');
-    if (!origin) out.notes.push('没有写出发站，按你所在的站处理：从 ' + E.locLabel(out.from) + ' 出发。');
     if (dest && dest.kind === 'hub' && dest.id === out.fromHub) dest = null;
     if (dest) { out.to = dest.kind === 'hub' ? TS.whOf(out.owner, dest.id) : dest.id; out.toHub = dest.kind === 'hub' ? dest.id : null; }
     else if (/某(个)?(站|地|城市|地方|处)/.test(t)) { out.unclear.to = true; out.notes.push('目的地写的是“某站”，没有具体站点。'); }
@@ -907,6 +858,7 @@
     if (out.readyAt == null && out.win && out.day != null) out.readyAt = out.day * 1440 + TS.WINDOWS[out.win].from;
 
     if (out.pallets == null) out.missing.push('pallets');
+    if (out.from == null) out.missing.push('from');
     if (out.to == null) out.missing.push('to');
     if (out.stackable == null) out.notes.push('没有说明能否堆叠，按不可堆叠估算。');
     if (out.weight == null) out.notes.push('没有重量，按 ' + R.defaultLbs + ' lbs/板 估算。');

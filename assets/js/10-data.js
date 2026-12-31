@@ -15,15 +15,19 @@
     sheet: 'Tracking Sheet',       // where AGS shipments are tracked today
     tz: 'CT',                      // the mockup shows every time in one zone; a real build shows each station's own
     demoNow: 16 * 60 + 20,         // the demo's clock starts at 16:20 today
+    sso: 'Microsoft',              // the way in: the company's own Microsoft account, no password of this system
+    mailDomains: { AGS: 'agslogistics.com', SPX: 'speedx.io' },   // whose e-mail addresses may sign in, and for which company
+    robot: 'Power Automate',       // what will send the e-mails
     storageKey: 'truckshare.mockup.v3'
   };
 
   TS.CO = {
-    AGS: { id: 'AGS', name: 'AGS', cls: 'ags' },
-    SPX: { id: 'SPX', name: 'SpeedX', cls: 'spx' }
+    AGS: { id: 'AGS', name: 'AGS', cls: 'ags', tag: 'AGS' },             // tag: what a pallet label starts with
+    SPX: { id: 'SPX', name: 'SpeedX', cls: 'spx', tag: 'SPEEDX' }
   };
   TS.other = function (co) { return co === 'AGS' ? 'SPX' : 'AGS'; };
   TS.opsRole = function (co) { return co === 'AGS' ? 'ags_ops' : 'spx_ops'; };
+  TS.dockRole = function (co) { return co === 'AGS' ? 'ags_wh' : 'spx_wh'; };
 
   /* The stations (branches) both companies work from. Each has an AGS warehouse and a SpeedX warehouse close by. */
   TS.BRANCHES = {
@@ -35,34 +39,32 @@
   };
   TS.BRANCH_ORDER = ['ORD', 'LAX', 'JFK', 'DFW', 'ATL'];
 
-  /* The kinds of people who use the system. Operations and warehouse staff belong to a station; finance and the
-     driver's view work across stations. kind: ops | wh | driver | fin */
+  /* The kinds of people who use the system: the operations and the warehouses of both companies, and AGS finance. Nobody
+     belongs to a station: everyone sees the orders of every station and of both companies. kind: ops | wh | fin */
   TS.ROLES = {
-    ags_ops: { id: 'ags_ops', co: 'AGS', kind: 'ops', label: 'AGS 运营', desc: '收单、发车、审批搭车', home: '#/home' },
-    ags_wh:  { id: 'ags_wh', co: 'AGS', kind: 'wh', label: 'AGS 仓库', desc: '备货、装车、收货', home: '#/warehouse' },
-    ags_fin: { id: 'ags_fin', co: 'AGS', kind: 'fin', label: 'AGS 财务 / 管理员', desc: '账单、成本分摊、CargoWise', home: '#/billing' },
-    spx_ops: { id: 'spx_ops', co: 'SPX', kind: 'ops', label: 'SpeedX 运营', desc: '收单、发车、申请搭车', home: '#/home' },
-    spx_wh:  { id: 'spx_wh', co: 'SPX', kind: 'wh', label: 'SpeedX 仓库', desc: '备货、装车、收货', home: '#/warehouse' },
-    driver:  { id: 'driver', co: null, kind: 'driver', label: '司机 / 调度', desc: '看行程、到站打卡', home: '#/driver' }
+    ags_ops: { id: 'ags_ops', co: 'AGS', kind: 'ops', label: 'AGS 运营', desc: '建单、配车、审批搭车', home: '#/home' },
+    ags_wh:  { id: 'ags_wh', co: 'AGS', kind: 'wh', label: 'AGS 仓库', desc: '备货贴标签、装车、发车、收货', home: '#/warehouse' },
+    ags_fin: { id: 'ags_fin', co: 'AGS', kind: 'fin', label: 'AGS 财务', desc: '账单、成本分摊、CargoWise', home: '#/billing' },
+    spx_ops: { id: 'spx_ops', co: 'SPX', kind: 'ops', label: 'SpeedX 运营', desc: '建单、配车、申请搭车', home: '#/home' },
+    spx_wh:  { id: 'spx_wh', co: 'SPX', kind: 'wh', label: 'SpeedX 仓库', desc: '备货贴标签、装车、发车、收货', home: '#/warehouse' }
   };
-  TS.ROLE_ORDER = ['ags_ops', 'ags_wh', 'ags_fin', 'spx_ops', 'spx_wh', 'driver'];
+  TS.ROLE_ORDER = ['ags_ops', 'ags_wh', 'ags_fin', 'spx_ops', 'spx_wh'];
 
-  /* Who sits in each seat (fictional). */
-  TS.PEOPLE = {
-    ORD: { ags_ops: ['Lena Zhou', 'LZ'], ags_wh: ['Tony Reyes', 'TR'], spx_ops: ['Marcus Lin', 'ML'], spx_wh: ['Rosa Diaz', 'RD'] },
-    LAX: { ags_ops: ['Iris Wang', 'IW'], ags_wh: ['Mateo Cruz', 'MC'], spx_ops: ['Derek Hsu', 'DH'], spx_wh: ['Nina Patel', 'NP'] },
-    JFK: { ags_ops: ['Grace Liu', 'GL'], ags_wh: ['Omar Haddad', 'OH'], spx_ops: ['Ethan Zhao', 'EZ'], spx_wh: ['Bianca Russo', 'BR'] },
-    DFW: { ags_ops: ['Sophie Tang', 'ST'], ags_wh: ['Caleb Ward', 'CW'], spx_ops: ['Victor Yuan', 'VY'], spx_wh: ['Maya Flores', 'MF'] },
-    ATL: { ags_ops: ['Hannah Xu', 'HX'], ags_wh: ['Andre Bell', 'AB'], spx_ops: ['Jason Wei', 'JW'], spx_wh: ['Tessa Greene', 'TG'] },
-    ALL: { ags_fin: ['Amy Chen', 'AC'], driver: ['Dave Kowalski', 'DK'] }
+  /* The accounts of the demo. A person is known by the e-mail address they sign in with, never by a name; "demo." in front
+     says that nobody is behind these. */
+  TS.ACCOUNTS = {
+    ags_ops: ['demo.lena', 'demo.iris'], ags_wh: ['demo.tony', 'demo.mateo'], ags_fin: ['demo.amy'],
+    spx_ops: ['demo.marcus', 'demo.derek'], spx_wh: ['demo.rosa', 'demo.nina']
   };
-  TS.whOf = function (co, branch) { return 'WH_' + co + '_' + (branch || 'ORD'); };
-  /* a role at a station: the person, their warehouse, and a label that names the station */
-  TS.seat = function (roleId, branch) {
-    var r = TS.ROLES[roleId], local = r.kind === 'ops' || r.kind === 'wh', b = local ? (branch || 'ORD') : null;
-    var p = (TS.PEOPLE[b || 'ALL'] || {})[roleId] || ['—', '—'];
-    return { id: r.id, co: r.co, kind: r.kind, base: r.label, label: r.label + (b ? ' · ' + b : ''), desc: r.desc, home: r.home,
-             branch: b, person: p[0], ini: p[1], wh: r.kind === 'wh' ? TS.whOf(r.co, b) : null };
+  Object.keys(TS.ACCOUNTS).forEach(function (id) {
+    TS.ACCOUNTS[id] = TS.ACCOUNTS[id].map(function (n) { return n + '@' + TS.CFG.mailDomains[TS.ROLES[id].co]; });
+  });
+  TS.initials = function (mail) { return String(mail).replace(/^demo\./, '').slice(0, 2).toUpperCase(); };
+  TS.whOf = function (co, hub) { return 'WH_' + co + '_' + hub; };
+  /* a role with one of its accounts: the number of the account, the first one when none is given */
+  TS.seat = function (roleId, acct) {
+    var r = TS.ROLES[roleId], list = TS.ACCOUNTS[roleId], n = list[acct] ? Number(acct) : 0;
+    return { id: r.id, co: r.co, kind: r.kind, label: r.label, desc: r.desc, home: r.home, acct: n, person: list[n], ini: TS.initials(list[n]) };
   };
 
   /* Locations: two warehouses at every station, plus delivery stations with no staff of their own.
@@ -109,7 +111,7 @@
   };
   TS.STATIONS = Object.keys(TS.LOCS).filter(function (k) { return TS.LOCS[k].type === 'st'; });
   TS.hubOf = function (loc) { var l = TS.LOCS[loc]; return l ? l.hub : null; };
-  TS.whRole = function (loc) { var l = TS.LOCS[loc]; return l && l.type === 'wh' ? (l.co === 'AGS' ? 'ags_wh' : 'spx_wh') : null; };
+  TS.whRole = function (loc) { var l = TS.LOCS[loc]; return l && l.type === 'wh' ? TS.dockRole(l.co) : null; };
 
   /* Trailers, inside dimensions in inches. positions = standard 48x40 in pallets on the floor, single layer, two across:
      what people mean by "26 板位". The floor plan is laid out with the real sizes; positions are how it is spoken about. */
@@ -134,14 +136,12 @@
     palletH: 48,            // loaded pallet height in inches when none is given
     slotL: 48, slotW: 40,   // the standard pallet that "还能放 N 板" counts in
     defaultLbs: 500,        // weight assumed per pallet when none is given
-    pickupDwell: 60, addedPickupDwell: 30, dropDwell: 45, viaDwell: 30,
+    pickupDwell: 60, dropDwell: 45,
     localMph: 24, roadMph: 58, driveHours: 11, restHours: 10,
-    detourReview: 90,       // extra miles beyond which a new drop point is "clearly not on the way"
-    nearby: 15,             // extra miles within which another dock of the same station counts as "next door"
     text: function (v) {
       return v.short + '车厢内部约 ' + Math.floor(v.len / 12) + ' 尺长（' + v.len + '×' + v.wid + ' in，内高 ' + v.hgt + ' in），按各板型的实际尺寸排布；' +
         '标准板 48×40 in 两列最多 ' + v.positions + ' 板；可堆叠的货 2 板叠 1 位；限重 ' + v.maxLbs.toLocaleString('en-US') +
-        ' lbs；后卸的货先装、靠车头。实际以仓库装车为准。';
+        ' lbs。实际以仓库装车为准。';
     },
     timeText: '里程按两点直线距离 × 1.15 估算；站内 24 mph、干线 58 mph；每连续驾驶 11 小时加 10 小时休息。演示里所有时间统一按美中时间（CT）显示。'
   };
@@ -165,7 +165,7 @@
     open:      { label: '可申请', tone: 'ok' },
     pending:   { label: '待对方确认', tone: 'warn' },
     confirmed: { label: '已确认', tone: 'accent' },
-    loading:   { label: '待装车', tone: 'accent' },
+    loading:   { label: '已装车', tone: 'accent' },
     transit:   { label: '运输中', tone: 'live' },
     done:      { label: '已完成', tone: 'done' },
     canceled:  { label: '已取消', tone: 'err' }
@@ -180,18 +180,20 @@
     withdrawn: { label: '已撤回', tone: 'gray' }
   };
 
-  /* A booking (订单) is one piece of freight to move. Its state is read off the trips it rides on. */
+  /* An order (订单) is one piece of freight to move. Its state is read off the truck it rides on. */
   TS.BK_STATUS = {
     open:      { label: '待配车', tone: 'sun' },
-    requested: { label: '已申请 · 等对方', tone: 'warn' },
-    changes:   { label: '对方要求修改', tone: 'warn' },
+    requested: { label: '已申请', tone: 'warn' },
+    changes:   { label: '待修改', tone: 'warn' },
     planned:   { label: '已配车', tone: 'accent' },
+    loaded:    { label: '已装车', tone: 'accent' },
     transit:   { label: '运输中', tone: 'live' },
     delivered: { label: '已送达', tone: 'done' },
     canceled:  { label: '已取消', tone: 'gray' }
   };
-  /* where a booking came from (Inbound Order → Booking) */
-  TS.BK_SRC = { ai: '客户消息', manual: '手工录入', sheet: 'Tracking Sheet', api: 'SpeedX TMS', trip: '车次录入' };
+  TS.BK_FLOW = ['open', 'planned', 'loaded', 'transit', 'delivered'];
+  /* where an order came from */
+  TS.BK_SRC = { ai: '粘贴消息', manual: '手工录入', sheet: 'Tracking Sheet', api: 'SpeedX TMS', trip: '车次录入' };
 
   TS.BILL_STATUS = {
     none:      { label: '未出账', tone: 'gray' },
@@ -212,7 +214,6 @@
     { code: 'FRT', name: 'Freight 运费（向客户收）' },
     { code: 'LHL', name: 'Linehaul 干线运费' },
     { code: 'SHR', name: 'Shared Space 共享空间费' },
-    { code: 'STP', name: 'Extra Stop 额外停靠' },
     { code: 'FSC', name: 'Fuel Surcharge 燃油附加' },
     { code: 'DET', name: 'Detention 等待费' },
     { code: 'HDL', name: 'Pallet Handling 装卸费' }
@@ -231,29 +232,37 @@
     .concat(Object.keys(TS.CLIENTS).map(function (k) { return { code: TS.CLIENTS[k], name: k }; }));
   TS.CW_DEPTS = ['TRK · Trucking', 'DOM · Domestic', 'FIA · Air Import'];
 
-  /* Inbound Orders: what has come in and is not a booking yet. AGS reads them from the Tracking Sheet, SpeedX from its
-     own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet; {d0} = today's date.
-     The numbers are in the one series (see "numbers" in 30-store.js): the booking made from IB-5231 is B-5231. */
-  TS.MSG_ROWS = [
-    { no: 'IB-5231', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to STL, Alex, 4 skids / 1000 kgs, ready {d0} Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
-    { no: 'IB-5232', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
-      en: 'SpeedX has 3 pallets tonight, from the ORD warehouse to a station. Can they ride a truck we already have?' }
-  ];
-  TS.TMS_ROWS = [
-    { no: 'IB-5233', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH' },
-    { no: 'IB-5234', hub: 'LAX', ref: 'SPX-B77126', desc: '末端派送包裹', pallets: 3, weight: 2300, to: 'ST_PHX' },
-    { no: 'IB-5235', hub: 'JFK', ref: 'SPX-B66048', desc: '末端派送包裹', pallets: 2, weight: 1600, to: 'ST_BOS' },
-    { no: 'IB-5236', hub: 'DFW', ref: 'SPX-B55017', desc: '末端派送包裹', pallets: 3, weight: 2500, to: 'ST_HOU' },
-    { no: 'IB-5237', hub: 'ATL', ref: 'SPX-B44029', desc: '末端派送包裹', pallets: 2, weight: 1700, to: 'ST_CLT' }
-  ];
-  /* Rows a real build would read from the Tracking Sheet (AGS side only). hub = the station whose sheet it is. */
-  TS.SHEET_ROWS = [
-    { no: 'IB-5238', hub: 'ORD', ref: '297-66120537', desc: '服装', client: 'Maple Leaf Apparel', pallets: 2, weight: 1700, to: 'ST_CMH' },
-    { no: 'IB-5239', hub: 'ORD', ref: '784-30917808', desc: '家居用品', client: 'Harbor Home Goods', pallets: 6, weight: 5600, to: 'ST_DTW' },
-    { no: 'IB-5240', hub: 'LAX', ref: '988-51260237', desc: '3C 配件', client: 'Brightway Electronics', pallets: 3, weight: 2100, to: 'WH_AGS_DFW' },
-    { no: 'IB-5241', hub: 'JFK', ref: '131-44820378', desc: '服装', client: 'Maple Leaf Apparel', pallets: 3, weight: 2400, to: 'ST_BOS' },
-    { no: 'IB-5242', hub: 'DFW', ref: '235-70611849', desc: '汽配', client: 'Lakeside Auto Parts', pallets: 4, weight: 4100, to: 'ST_HOU' },
-    { no: 'IB-5243', hub: 'ATL', ref: '157-90254187', desc: '电商小包', client: 'Brightway Electronics', pallets: 3, weight: 2200, to: 'ST_BNA' }
+  /* Messages to try the reading with, the way people send them. {d0} = today's date, {d1} = tomorrow's. */
+  TS.SAMPLES = [
+    { co: 'AGS', raw: 'Lane ORD to LAX, Alex, 4 skids / 1000 kgs, ready {d0} Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
+    { co: 'AGS', raw: '明天下午 AGS 有 6 板货，从 LAX 仓出发送到 ORD，共 2400 kg，可堆叠。', en: 'AGS has 6 pallets ready tomorrow afternoon, from LAX warehouse to ORD, 2400 kg, stackable.' },
+    { co: 'SPX', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
+      en: 'SpeedX has 3 pallets tonight, from the ORD warehouse to a station. Can they ride a truck we already have?' },
+    { co: 'SPX', raw: 'Lane ORD to LAX, 3 skids / 1100 kgs, ready {d0} Evening, AGS: BILL' }
   ];
   TS.LAST_NO = 5250;             // the numbers up to here are taken by the demo; new ones start after it
+
+  /* The e-mails Power Automate will send, and what starts each. The one that counts goes out when somebody confirms that a
+     truck has left, with the time it left in the subject. A delay on the road sends it once more, marked "(Updated)", to
+     the same people (same: whose people it goes to). The others are ready and switched off. This is only where it starts;
+     the settings page changes it. to: groups of TS.MAIL_GROUPS. {{...}} is filled in when one is written.
+     No customer and no price goes into an e-mail, because both companies get it. */
+  TS.MAIL_GROUPS = [['ags_ops', 'AGS 运营'], ['spx_ops', 'SpeedX 运营'], ['origin', '出发仓'], ['dest', '到达仓'], ['ags_fin', 'AGS 财务']];
+  TS.MAILS = [
+    { id: 'preload', name: '发车通知 Preload', when: '点「发车」确认后', to: ['ags_ops', 'spx_ops', 'origin', 'dest'],
+      subject: 'Mid-mile {{lane}} Departure Time {{departed}}',
+      body: 'Hello team,\n\nTruck {{truck}} has left {{from}} for {{to}}.\n\nDeparture time: {{departed}}\nETA {{to}}: {{eta}}\nCarrier: {{carrier}}\nTotal: {{pallets}} pallets\n\n{{orders}}' },
+    { id: 'delay', name: '延误更新 Updated', when: '发车后点「延误」', same: 'preload',
+      subject: '{{prior}} (Updated)',
+      body: 'Hello team,\n\nUPDATE: truck {{truck}} is delayed.\nNew ETA {{to}}: {{eta}} (was {{before}})\nReason: {{issue}}\n\nDeparture time: {{departed}}\nCarrier: {{carrier}}\nTotal: {{pallets}} pallets\n\n{{orders}}' },
+    { id: 'arrive', name: '已送达', when: '到达并收货', on: false, to: ['ags_ops', 'spx_ops', 'ags_fin'],
+      subject: 'Mid-mile {{lane}} Delivered | {{truck}} | {{pallets}} pallets',
+      body: 'Hello team,\n\nTruck {{truck}} was received at {{to}}.\n\n{{orders}}' },
+    { id: 'order', name: '新订单', when: '有人建了订单', on: false, to: ['ags_ops', 'spx_ops'],
+      subject: 'New order {{order}} | {{lane}} | {{pallets}} pallets',
+      body: 'Hello team,\n\n{{by}} created order {{order}}: {{pallets}} pallets, {{lane}}.' },
+    { id: 'issue', name: '异常', when: '有人报告异常', on: false, to: ['ags_ops', 'spx_ops', 'origin', 'dest'],
+      subject: 'Attention {{truck}} | {{lane}}',
+      body: 'Hello team,\n\nReported for truck {{truck}}:\n{{issue}}' }
+  ];
 })(typeof window !== 'undefined' ? window : globalThis);

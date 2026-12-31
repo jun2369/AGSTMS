@@ -31,10 +31,13 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   const tap = (act, more) => ev(`(function(){var b=document.querySelector('[data-act="${act}"]${more || ''}');if(!b||b.disabled)return false;b.click();return true})()`);
   const drag = async (a, b, opt) => { opt = opt || {}; await mouse('mouseMoved', a.x, a.y, false); await mouse('mousePressed', a.x, a.y); for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8); await sleep(12); } await sleep(40); if (opt.mid) await opt.mid(); if (!opt.hold) await mouse('mouseReleased', b.x, b.y); await sleep(60); };
 
+  /* a truck with three lines of freight, 20 pallets on 26 places */
+  const make = () => ev(`(function(){var S=TS.S,k=[6,8,6].map(function(n,i){return S.createBooking({from:'WH_AGS_ORD',to:'WH_AGS_LAX',pallets:n,day:1,readyAt:1980,ref:'L'+i})});S.demo_drag=S.createTrip({owner:'AGS',vehicle:'53',origin:'WH_AGS_ORD',dest:'WH_AGS_LAX',startAt:2160,carrier:'',driver:'',truckNo:'',linehaul:0,cargo:k.map(function(b){return {booking:b.id,ref:b.ref,desc:'',pallets:b.pallets,ptype:'std',stackable:false,weight:b.pallets*800}})},'ready').id;TS.app.go('#/trip/'+S.demo_drag)})()`);
+
   /* ---- desktop, a saved trip */
   await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 860, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: pathToFileURL(page).href + '?reset=1&seat=ags_ops@ORD&lang=' + lang }); await sleep(900);
-  await ev("TS.app.go('#/trip/'+TS.S.get().demo.main)"); await sleep(150);
+  await send('Page.navigate', { url: pathToFileURL(page).href + '?reset=1&seat=ags_ops&lang=' + lang }); await sleep(900);
+  await make(); await sleep(150);
   let p0 = await plan(); check('starts automatic', !p0.hand && p0.free === 6, p0.free); await shot('d0-start');
   let a = await centre('c1#0'), b = await slot(0);
   await drag(a, b, { mid: async () => { await shot('d1-mid'); check('a tag says what happens', /\d/.test(await ev("(document.querySelector('.dragtag')||{}).textContent||''")), await ev("(document.querySelector('.dragtag')||{}).textContent||''")); } });
@@ -46,7 +49,7 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   /* swap */
   a = await centre('c1#2'); b = await centre('c3#0'); await drag(a, b, { mid: async () => { await shot('d3-swap'); await left('while swapping'); } }); let p4 = await plan();
   check('two pallets change places', String(at(p4, 'c1#2').slice(1, 3)) === String(at(p3, 'c3#0').slice(1, 3)) && String(at(p4, 'c3#0').slice(1, 3)) === String(at(p3, 'c1#2').slice(1, 3)), [at(p4, 'c1#2'), at(p4, 'c3#0')]);
-  check('the blocked freight is reported', p4.blocks > 0 && await ev("/挡住|block/i.test(document.querySelector('.trailer-box').innerText)")); await shot('d4-blocked'); await left('blocked');
+  check('everything goes to one place, so nothing is in the way', p4.blocks === 0 && !(await ev("/挡住|block/i.test(document.querySelector('.trailer-box').innerText)"))); await shot('d4-swapped'); await left('swapped');
   await ev("TS.V.sel=null;TS.app.render()"); await tap('load-turn'); await sleep(40); check('turning without a pallet explains itself', await ev("(document.getElementById('toasts')||{}).innerText||''") !== ''); await left('hint'); await ev("document.getElementById('toasts').innerHTML=''");
   /* tap + turn, R key */
   a = await centre('c2#0'); await mouse('mousePressed', a.x, a.y); await mouse('mouseReleased', a.x, a.y); await sleep(50);
@@ -66,7 +69,7 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   a = await centre('c1#0'); b = await centre('c2#4'); await drag(a, { x: b.x + 6, y: b.y }, { mid: () => shot('d8-line') }); let r1 = await plan(); check('a whole line moves behind the other', r1.pic !== r0.pic && !r1.hand && at(r1, 'c2#0')[1] === 0, r1.items.slice(0, 7));
   a = await centre('c1#0'); await mouse('mousePressed', a.x, a.y); await mouse('mouseReleased', a.x, a.y); await sleep(50); check('a click picks the line', await ev("document.querySelectorAll('.pl.sel').length") === 6);
   await tap('load-turn'); await sleep(60); let r2 = await plan(); check('the whole line turns', r2.items.filter((i) => /^c1#/.test(i[0]) && i[3] === 1).length === 6); await shot('d9-line-turned');
-  await ev("(function(){['c2#0','c3#0'].forEach(function(k){TS.V.sel={ctx:'trip:'+TS.S.get().demo.main,key:k,cargo:k.split('#')[0]};TS.A['load-turn'](document.querySelector('[data-act=load-turn]'))});return 1})()"); await sleep(60); let r3 = await plan(); check('all turned: more room', r3.free > r0.free, [r0.free, r3.free]); await shot('d10-all-turned');
+  await ev("(function(){['c2#0','c3#0'].forEach(function(k){TS.V.sel={ctx:'trip:'+TS.S.demo_drag,key:k,cargo:k.split('#')[0]};TS.A['load-turn'](document.querySelector('[data-act=load-turn]'))});return 1})()"); await sleep(60); let r3 = await plan(); check('all turned: more room', r3.free > r0.free, [r0.free, r3.free]); await shot('d10-all-turned');
   await ev("document.querySelector('[data-act=view3d][data-v=\"1\"]').click()"); await sleep(80); await shot('d11-3d'); await ev("document.querySelector('[data-act=view3d][data-v=\"0\"]').click()"); await sleep(50);
   await tap('order-auto'); await sleep(50); await ev("document.querySelector('[data-act=load-way][data-v=\"0\"]').click()");
   check('back to the start', (await plan()).pic === p0.pic);
@@ -78,14 +81,14 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
 
   /* ---- a phone: touch */
   await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 860, deviceScaleFactor: 2, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await send('Page.navigate', { url: pathToFileURL(page).href + '?reset=1&quiet=1&seat=ags_ops@ORD&lang=' + lang + '&x=2' }); await sleep(900);
-  await ev("TS.app.go('#/trip/'+TS.S.get().demo.main)"); await sleep(150); await ev("document.querySelector('.loadtools').scrollIntoView({block:'center'})"); await sleep(80); await shot('m0-start');
+  await send('Page.navigate', { url: pathToFileURL(page).href + '?reset=1&quiet=1&seat=ags_ops&lang=' + lang + '&x=2' }); await sleep(900);
+  await make(); await sleep(150); await ev("document.querySelector('.loadtools').scrollIntoView({block:'center'})"); await sleep(80); await shot('m0-start');
   let m0 = await plan(); a = await centre('c1#0'); b = await slot(0);
   await touch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++) { await touch('touchMove', a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8); await sleep(16); } await sleep(60); await shot('m1-mid'); await touch('touchEnd'); await sleep(90);
   let m1 = await plan(); check('a finger moves a pallet', m1.hand && at(m1, 'c1#0')[1] > 500, at(m1, 'c1#0')); await shot('m2-moved');
   a = await centre('c2#0'); await touch('touchStart', a.x, a.y); await sleep(30); await touch('touchEnd'); await sleep(120); check('a tap picks', (await plan()).sel === 'c2#0', (await plan()).sel); await shot('m3-picked');
-  const y0 = await ev('window.scrollY'); await touch('touchStart', 200, 300); for (let i = 1; i <= 8; i++) { await touch('touchMove', 200, 300 + 14 * i); await sleep(16); } await touch('touchEnd'); await sleep(400); const y1 = await ev('window.scrollY'); console.log('  (control: a swipe on the page scrolls ' + y0 + ' -> ' + y1 + ')'); await ev('window.scrollTo(0,' + y0 + ')'); await sleep(60); a = await centre('c2#0'); await touch('touchStart', a.x, a.y); for (let i = 1; i <= 6; i++) { await touch('touchMove', a.x, a.y + 5 * i); await sleep(16); } await touch('touchEnd'); await sleep(90); check('the picked pallet moves up and down without scrolling the page', Math.abs(await ev('window.scrollY') - y0) < 2, [y0, await ev('window.scrollY')]);
-  a = await centre('c3#1'); const u0 = (await plan()).undo; await touch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++) { await touch('touchMove', a.x + 1, a.y + 14 * i); await sleep(16); } await touch('touchEnd'); await sleep(300); check('a swipe down over a pallet that is not picked scrolls the page', y0 - await ev('window.scrollY') > 20 && (await plan()).undo === u0, [y0, await ev('window.scrollY'), u0, (await plan()).undo]);
+  await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 600, deviceScaleFactor: 2, mobile: true }); await sleep(80); await ev("document.querySelector('.loadtools').scrollIntoView({block:'center'})"); await sleep(80); const y0 = await ev('window.scrollY'); await touch('touchStart', 200, 240); for (let i = 1; i <= 8; i++) { await touch('touchMove', 200, 240 - 14 * i); await sleep(16); } await touch('touchEnd'); await sleep(400); const y1 = await ev('window.scrollY'); console.log('  (control: a swipe on the page scrolls ' + y0 + ' -> ' + y1 + ')'); await ev('window.scrollTo({top:' + y0 + ',behavior:"instant"})'); await sleep(120); a = await centre('c2#0'); await touch('touchStart', a.x, a.y); for (let i = 1; i <= 6; i++) { await touch('touchMove', a.x, a.y + 5 * i); await sleep(16); } await touch('touchEnd'); await sleep(90); check('the picked pallet moves up and down without scrolling the page', Math.abs(await ev('window.scrollY') - y0) < 2, [y0, await ev('window.scrollY')]);
+  a = await centre('c3#1'); const u0 = (await plan()).undo; await touch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++) { await touch('touchMove', a.x + 1, a.y - 14 * i); await sleep(16); } await touch('touchEnd'); await sleep(300); check('a swipe over a pallet that is not picked scrolls the page', await ev('window.scrollY') - y0 > 20 && (await plan()).undo === u0, [y0, await ev('window.scrollY'), u0, (await plan()).undo]);
   check('nothing sticks out on the phone', await ev('document.documentElement.scrollWidth') <= 412, await ev('document.documentElement.scrollWidth'));
   try { await send('Browser.close'); } catch (e) { /* closing */ } await sleep(200); try { child.kill(); } catch (e) { /* gone */ }
   console.log('== drag ' + lang + ': ' + good + ' ok, ' + bad + ' failed'); if (events.length) console.log([...new Set(events)].slice(0, 8).join('\n'));

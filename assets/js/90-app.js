@@ -1,4 +1,4 @@
-/* The shell and the wiring: signing in as a role, the header, the navigation, the router, and the one place where
+/* The shell and the wiring: signing in with an account, the header, the navigation, the router, and the one place where
    clicks and typing become actions. Pages are plain functions that return HTML (TS.P); actions are plain
    functions keyed by name (TS.A), reached through attributes:
      data-act="x"     a click runs TS.A.x(el, event)          data-in="x"     typing or changing runs TS.A.x(el, event)
@@ -24,32 +24,30 @@
     if (h && h.charAt(0) !== '/') h = '/' + h;                          // "#billing" works like "#/billing"
     return { path: h, q: q };
   }
-  /* a page that is not for this seat says so, and offers the way back */
+  /* a page that is not for this role says so, and offers the way back */
   function closed(name) {
     return '<div class="page">' + U.empty('lock', '「' + name + '」不对你开放', '', U.btn('返回', 'go', { to: S.role().home }, 'primary')) + '</div>';
   }
-  function officeOnly(name) { var k = S.role().kind; return k === 'ops' || k === 'fin' ? '' : closed(name); }
   function opsOnly(name) { return S.role().kind === 'ops' ? '' : closed(name); }
   var ROUTES = [
     [/^\/login$/, function () { return P.login(); }],
     [/^\/(home|board)$/, function () { return P.home(); }],
-    [/^\/inbound$/, function () { return opsOnly('Inbound Order') || P.inbound(); }],
+    [/^\/(inbound|bookings)$/, function () { return P.inbound(); }],
     [/^\/plan$/, function () { return opsOnly('配车') || P.plan(); }],
     [/^\/requests$/, function () { V.q = { f: 'req' }; return opsOnly('搭车申请') || P.plan(); }],
     [/^\/trips$/, function () { return P.trips(); }],
-    [/^\/bookings$/, function () { return officeOnly('订单') || P.bookings(); }],
     [/^\/trip\/([^/]+)\/apply$/, function (m) { return P.apply(decode(m[1])); }],
     [/^\/trip\/([^/]+)$/, function (m) { return P.trip(decode(m[1])); }],
     [/^\/new$/, function () { return P.form(null); }],
     [/^\/edit\/([^/]+)$/, function (m) { return P.form(decode(m[1])); }],
     [/^\/tasks$/, function () { return P.tasks(); }],
     [/^\/warehouse$/, function () { return P.warehouse(); }],
-    [/^\/driver$/, function () { return P.driver(); }],
     [/^\/billing$/, function () { return P.billing(); }],
     [/^\/cw$/, function () { return P.cwList(); }],
     [/^\/cw\/([^/]+)$/, function (m) { return P.cw(decode(m[1])); }],
     [/^\/alloc$/, function () { return P.alloc(null); }],
-    [/^\/alloc\/([^/]+)$/, function (m) { return P.alloc(decode(m[1])); }]
+    [/^\/alloc\/([^/]+)$/, function (m) { return P.alloc(decode(m[1])); }],
+    [/^\/mail$/, function () { return opsOnly('邮件设置') || P.mail(); }]
   ];
   function match(path) {
     for (var i = 0; i < ROUTES.length; i++) { var m = path.match(ROUTES[i][0]); if (m) return { fn: ROUTES[i][1], m: m }; }
@@ -60,11 +58,11 @@
 
   /* ============================================================== navigation */
   /* The way through the work, in the order the work goes. A number is a step of the day; `n` names the count that is
-     shown beside it (P.counts). A dock and a driver have one page each and need no navigation. */
+     shown beside it (P.counts). Every role has the order list: everybody sees every order. */
   P.navFor = function (role) {
     if (role.kind === 'ops') return [
       { k: 'home', href: '#/home', icon: 'home', label: '首页' },
-      { k: 'inbound', no: 1, href: '#/inbound', icon: 'inbox', label: 'Inbound Order', short: 'Inbound', n: 'inbound' },
+      { k: 'inbound', no: 1, href: '#/inbound', icon: 'inbox', label: 'Inbound Order', short: 'Orders' },
       { k: 'plan', no: 2, href: '#/plan', icon: 'box', label: '配车', n: 'plan' },
       { k: 'trips', no: 3, href: '#/trips', icon: 'truck', label: '车次' },
       { k: 'bill', no: 4, href: '#/billing', icon: 'dollar', label: '结算', n: 'money' }
@@ -73,9 +71,13 @@
       { k: 'bill', href: '#/billing', icon: 'dollar', label: '账单', n: 'bill' },
       { k: 'alloc', href: '#/alloc', icon: 'layers', label: '成本分摊' },
       { k: 'cw', href: '#/cw', icon: 'upload', label: TS.CFG.erp, n: 'cw' },
+      { k: 'inbound', href: '#/inbound', icon: 'inbox', label: 'Inbound Order', short: 'Orders' },
       { k: 'trips', href: '#/trips', icon: 'truck', label: '车次' }
     ];
-    return [];
+    return [
+      { k: 'dock', href: '#/warehouse', icon: 'wh', label: '装卸', n: 'dock' },
+      { k: 'inbound', href: '#/inbound', icon: 'inbox', label: 'Inbound Order', short: 'Orders' }
+    ];
   };
   function activeKey(role, route) {
     var p = parse(route).path, fin = role.kind === 'fin';
@@ -84,8 +86,8 @@
     if (/^\/billing/.test(p)) return 'bill';
     if (/^\/(inbound|bookings)/.test(p)) return 'inbound';
     if (/^\/(plan|requests|new)/.test(p) || /\/apply$/.test(p)) return 'plan';
-    if (/^\/(trip|edit)/.test(p)) return 'trips';
-    return fin ? 'bill' : 'home';
+    if (/^\/(trip|edit)/.test(p)) return role.kind === 'wh' ? 'dock' : 'trips';
+    return fin ? 'bill' : role.kind === 'wh' ? 'dock' : /^\/mail/.test(p) ? '' : 'home';
   }
   function navItems(role, route, small) {
     var on = activeKey(role, route), n = P.counts(role);
@@ -99,35 +101,22 @@
   P.bottomNav = function (role, route) { return P.navFor(role).length ? '<nav class="bnav" aria-label="主导航">' + navItems(role, route, true) + '</nav>' : ''; };
 
   /* ================================================================== sign in */
-  /* Everybody signs in as one role and sees only what that role works with. A demo: there is nothing to type, "Sign in"
-     goes straight in as the role shown on the card, and the role can be changed on the same card. */
-  var LOGIN = {
-    AGS: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh'], ['fin', '财务', 'dollar']],
-    SPX: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh']],
-    DRV: []
-  };
-  function loginRole(L) { return L.co === 'DRV' ? 'driver' : L.co.toLowerCase() + '_' + L.kind; }
-  function loginLocal(L) { return L.co !== 'DRV' && L.kind !== 'fin'; }
-  function loginStart(open) {
-    var now = S.role(), drv = now.kind === 'driver';
-    return { co: drv ? 'DRV' : now.co, kind: drv ? 'ops' : now.kind, branch: now.branch || S.branch(), open: !!open };
-  }
+  /* One button: the company's Microsoft account. Who may come in is decided by the e-mail address, and what somebody sees
+     by the role of the account, never by a station. A demo: nothing is typed and nothing is asked, the button goes
+     straight in with the account shown under it. */
+  var MS_MARK = '<svg class="msmark" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
+  function loginStart(open) { return { role: S.role().id, open: !!open }; }
   function loginCard() {
-    var L = V.login = V.login || loginStart(), seat = TS.seat(loginRole(L), loginLocal(L) ? L.branch : null);
-    var mark = (LOGIN[L.co].filter(function (x) { return x[0] === L.kind; })[0] || [0, 0, 'truck'])[2];
-    function pick(k, v, label, cls, icon) {
-      var on = L[k] === v;
-      return '<button type="button" class="' + (cls || '') + (on ? ' on' : '') + '" data-act="login-set" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '">' + (icon ? ic(icon) : '') + label + '</button>';
-    }
-    function row(title, body) { return '<div class="lg-row"><span>' + title + '</span><div class="lg-pick">' + body + '</div></div>'; }
+    var L = V.login = V.login || loginStart(), seat = TS.seat(L.role), d = TS.CFG.mailDomains;
     return '<img class="lg-logo" src="' + TS.CFG.logo + '" width="340" height="170" alt="AGS Accelerated Global Solutions">' +
       '<div class="lg-title"><h1>' + TS.CFG.appName + '</h1><p>' + TS.CFG.partners + '</p></div>' +
-      '<details class="lg-who" data-k="login"' + (L.open ? ' open' : '') + '><summary><span class="lg-ic ' + (L.co === 'SPX' ? 'spx' : 'ags') + '">' + ic(mark) + '</span><b>' + seat.label + '</b><span class="lg-ch">换角色' + ic('down') + '</span></summary><div class="lg-rows">' +
-      row('公司', pick('co', 'AGS', TS.CO.AGS.name, 'ags') + pick('co', 'SPX', TS.CO.SPX.name, 'spx') + pick('co', 'DRV', '卡车公司', 'drv')) +
-      (LOGIN[L.co].length ? row('岗位', LOGIN[L.co].map(function (x) { return pick('kind', x[0], x[1], '', x[2]); }).join('')) : '') +
-      (loginLocal(L) ? row('站点', TS.BRANCH_ORDER.map(function (b) { return pick('branch', b, b, 'code'); }).join('')) : '') +
-      '<p class="lg-desc">' + esc(seat.desc) + '</p></div></details>' +
-      '<button type="button" class="btn primary lg-go" data-act="login-do">Sign in' + ic('right') + '</button>' +
+      '<button type="button" class="btn lg-go" data-act="login-do">' + MS_MARK + 'Sign in with ' + TS.CFG.sso + '</button>' +
+      '<p class="lg-dom">公司邮箱登录 <b translate="no">@' + d.AGS + '</b> <span translate="no">@' + d.SPX + '</span></p>' +
+      '<details class="lg-who" data-k="login"' + (L.open ? ' open' : '') + '><summary>' + U.av(seat, 'sm') + '<span class="g"><b>' + seat.label + '</b>' + U.mail(seat.person) + '</span><span class="lg-ch">换账号' + ic('down') + '</span></summary><div class="lg-rows">' +
+      TS.ROLE_ORDER.map(function (id) {
+        var x = TS.seat(id), on = id === L.role;
+        return '<button type="button" class="lg-acct' + (on ? ' on' : '') + '" data-act="login-set" data-v="' + id + '" aria-pressed="' + on + '">' + U.av(x, 'sm') + '<span class="g"><b>' + x.label + '</b><small>' + esc(x.desc) + '</small></span>' + (on ? ic('check') : '') + '</button>';
+      }).join('') + '</div></details>' +
       '<p class="lg-foot">演示 · 不需要密码 · 数据都是虚构的</p>';
   }
   P.login = function () {
@@ -135,22 +124,18 @@
       '<div class="lg-bar">' + P.langBtn() + '</div><section class="lg-card" aria-label="Sign in">' + loginCard() + '</section></div>';
   };
   A['login-set'] = function (el) {
-    var L = V.login, k = el.getAttribute('data-k');
-    if (!L) return;
-    L[k] = el.getAttribute('data-v'); L.open = true;
-    if (k === 'co' && LOGIN[L.co].length && !LOGIN[L.co].some(function (x) { return x[0] === L.kind; })) L.kind = 'ops';
+    if (!V.login) return;
+    V.login = { role: el.getAttribute('data-v'), open: false };
     /* only the card is painted again, the photo stays as it is */
-    var card = document.querySelector('.lg-card'), focus = card && focusOf(card);
+    var card = document.querySelector('.lg-card');
     if (!card) { app.render(); return; }
     card.innerHTML = loginCard();
     if (TS.I18N && TS.I18N.apply) TS.I18N.apply(card);
-    if (focus) refocus(focus);
+    var go = card.querySelector('.lg-go');
+    if (go) go.focus();
   };
   A['login-do'] = function () {
-    var L = V.login;
-    if (!L) return;
-    S.setRole(loginRole(L));
-    if (loginLocal(L)) S.setBranch(L.branch);
+    S.setRole((V.login || loginStart()).role);
     S.setWelcomed();
     resetView(); clearToasts();
     app.go(S.role().home);
@@ -183,13 +168,10 @@
 
   /* --------------------------------------------------- what the header opens */
   function mePop() {
-    var role = S.role(), local = role.kind === 'ops' || role.kind === 'wh';
+    var role = S.role();
     function item(act, icon, label) { return '<button type="button" class="meitem" data-act="' + act + '">' + ic(icon) + label + '</button>'; }
-    return '<div class="me-h">' + U.av(role) + '<span class="g"><b>' + role.label + '</b><small>' + esc(role.person) + '</small></span></div>' +
-      (local ? '<div class="me-st"><span>站点</span><div class="seg">' + TS.BRANCH_ORDER.map(function (b) {
-        return '<button type="button" class="' + (b === role.branch ? 'on' : '') + '" data-act="station" data-branch="' + b + '">' + b + '</button>';
-      }).join('') + '</div></div>' : '') +
-      item('login-open', 'swap', '切换身份') + item('guide-open', 'play', '演示引导') + item('reset-open', 'reset', '重置演示');
+    return '<div class="me-h">' + U.av(role) + '<span class="g"><b>' + role.label + '</b><small>' + U.mail(role.person) + '</small></span></div>' +
+      (role.kind === 'ops' ? '<button type="button" class="meitem" data-act="go" data-to="#/mail">' + ic('mail') + '邮件设置</button>' : '') + item('login-open', 'swap', '切换账号') + item('guide-open', 'play', '演示引导') + item('reset-open', 'reset', '重置演示');
   }
   function notePop() {
     var role = S.role(), list = S.notesFor(role.id), unread = list.filter(function (x) { return !x.read; }).length;
@@ -211,22 +193,23 @@
 
   /* ----------------------------------------------------------- demo guide */
   P.guide = function () {
-    var erp = TS.CFG.erp, d = S.get().demo || {}, main = d.main, done = d.done;
-    function go(label, role, branch, to, cls) { return U.btn(label, 'seat', { role: role, branch: branch || '', to: to || '' }, 'small ' + (cls || ''), 'play'); }
+    var erp = TS.CFG.erp, d = S.get().demo || {};
+    function go(label, role, to, cls) { return U.btn(label, 'seat', { role: role, to: to || '' }, 'small ' + (cls || ''), 'play'); }
     function list(steps, cls) { return '<ol class="gsteps ' + cls + '">' + steps.map(function (s) { return '<li><b>' + s[0] + '</b><div class="a">' + s[1] + '</div></li>'; }).join('') + '</ol>'; }
     return '<div class="drawer-h"><h2>演示引导</h2><button type="button" class="hbtn x" data-act="layer-close" aria-label="关闭">' + ic('x') + '</button></div><div class="drawer-b">' + list([
-      ['AGS 发起车次，发布空位', go('看 ' + main, 'ags_ops', 'ORD', '#/trip/' + main, 'primary') + go('发起车次', 'ags_ops', 'ORD', '#/new')],
-      ['SpeedX 看到这趟车', go('以 SpeedX 运营查看', 'spx_ops', 'ORD', '#/trip/' + main, 'primary')],
-      ['SpeedX 申请放 3 板', go('Inbound Order', 'spx_ops', 'ORD', '#/inbound', 'primary') + go('配车', 'spx_ops', 'ORD', '#/plan')],
-      ['AGS 接受，仓库和司机收到任务', go('AGS 审批', 'ags_ops', 'ORD', '#/plan?f=req', 'primary') + go('AGS 仓库', 'ags_wh', 'ORD', '#/warehouse') + go('SpeedX 仓库', 'spx_wh', 'ORD', '#/warehouse') + go('司机', 'driver', '', '#/driver')],
-      ['反过来：AGS 搭 SpeedX 的车', go('AGS 配车', 'ags_ops', 'ORD', '#/plan', 'primary') + go('SpeedX 审批', 'spx_ops', 'ORD', '#/plan?f=req')],
-      ['费用：两家各看各的', go('AGS 财务', 'ags_fin', '', '#/billing', 'primary') + go('SpeedX 运营', 'spx_ops', 'ORD', '#/billing')]
+      ['所有人的订单都在一张表上', go('AGS 运营', 'ags_ops', '#/inbound', 'primary') + go('SpeedX 运营', 'spx_ops', '#/inbound') + go('AGS 仓库', 'ags_wh', '#/inbound')],
+      ['AGS 发车次，开放空位', go('看 ' + d.main, 'ags_ops', '#/trip/' + d.main, 'primary') + go('发起车次', 'ags_ops', '#/new')],
+      ['SpeedX 申请搭车', go('SpeedX 配车', 'spx_ops', '#/plan', 'primary')],
+      ['AGS 审批，任务发给仓库', go('AGS 审批', 'ags_ops', '#/plan?f=req', 'primary')],
+      ['仓库打标签、装车、发车、收货，每步可拍照', go('AGS 仓库', 'ags_wh', '#/warehouse', 'primary') + go('SpeedX 仓库', 'spx_wh', '#/warehouse')],
+      ['费用：两家各看各的', go('AGS 财务', 'ags_fin', '#/billing', 'primary') + go('SpeedX 运营', 'spx_ops', '#/billing')]
     ], 'big') + '<h4 class="sect">还可以看</h4>' + list([
-      ['装载图：拖动、转向、撤销', go(main, 'ags_ops', 'ORD', '#/trip/' + main)],
-      ['成本分摊到每票货', go(done, 'ags_fin', '', '#/alloc/' + done)],
-      ['Push to ' + erp, go(done, 'ags_fin', '', '#/cw/' + done)],
-      ['每一站留言和回复', go(main + ' 路线', 'ags_wh', 'ORD', '#/trip/' + main + '?f=route')],
-      ['其他站点：LAX', go('AGS 运营 · LAX', 'ags_ops', 'LAX', '#/home')]
+      ['反过来：AGS 搭 SpeedX 的车', go(d.back, 'ags_ops', '#/trip/' + d.back)],
+      ['装载图：拖动、转向、撤销', go(d.main, 'ags_ops', '#/trip/' + d.main)],
+      ['照片：取货、出车、到达', go(d.done, 'ags_ops', '#/trip/' + d.done + '?f=photo')],
+      ['邮件设置：什么时候发给谁', go('邮件设置', 'ags_ops', '#/mail')],
+      ['成本分摊到每票货', go(d.done, 'ags_fin', '#/alloc/' + d.done)],
+      ['Push to ' + erp, go(d.done, 'ags_fin', '#/cw/' + d.done)]
     ], 'plain') + '<details class="more-d"><summary>数据结构</summary>' + P.modelCard() + '</details></div>';
   };
   A['guide-open'] = function () {
@@ -237,7 +220,7 @@
     U.modal({ title: '重置演示', icon: 'reset', body: '<p class="lead">你做过的操作会清掉，回到最初的数据。只影响这个浏览器。</p>', foot: U.btn('取消', 'layer-close') + U.btn('重置演示', 'reset-do', {}, 'primary', 'reset') });
   };
   A['reset-do'] = function () {
-    S.reset();
+    S.reset(); P.photoReset();
     resetView(); V.view3d = false; V.loadLine = false; V.hist = {};
     U.closeLayer(); clearToasts();
     app.go('#/login');
@@ -246,12 +229,14 @@
 
   /* ========================================================= common actions */
   function resetView() {
-    V.board = { day: 'near', dir: 'all', owner: 'all', status: 'all', space: false, mine: false, q: '' };
+    V.board = { day: 'near', hub: '', owner: 'all', status: 'all', space: false, q: '' };
     V.ai = { text: '', busy: false, res: null, pick: {}, bk: null };
-    V.bk = { tab: 'todo', q: '' };
+    V.ord = { st: '', co: '', hub: '', mine: false, q: '' };
+    V.dock = { f: '' };
     V.apply = null; V.form = null; V.cw = null; V.sel = null;
     V.cm = { open: {}, reply: null };
-    V.msg = { trip: null, to: {}, tab: 'all' };
+    V.msg = { trip: null, to: {}, tab: 'talk' };
+    P.photoDraft(null);
     V.internal = false;
     V.bill = { tab: 'open' }; V.cwTab = 'todo';
     V.login = null;
@@ -262,33 +247,24 @@
   A['layer-close'] = function () { U.closeLayer(); };
   A.tip = function (el) { showTip(el); };                               // a "?" also answers to a finger
   A.view3d = function (el) { V.view3d = el.getAttribute('data-v') === '1'; app.render(); };
-  /* look at the system as another role (and, for a role that belongs to a station, at that station) */
+  /* look at the system as another role */
   A.seat = function (el) {
-    var id = el.getAttribute('data-role'), branch = el.getAttribute('data-branch') || '', to = el.getAttribute('data-to') || '';
+    var id = el.getAttribute('data-role'), to = el.getAttribute('data-to') || '';
     if (!TS.ROLES[id]) return;
     var box = document.getElementById('ai-text'), text = el.getAttribute('data-keep') ? (box && box.value.trim()) || V.ai.text : '';
     var was = S.role(), from = cur;
     S.setRole(id);
-    if (branch) S.setBranch(branch);
     S.setWelcomed();
     resetView();
     U.closeLayer(); clearToasts();
     var r = S.role();
+    if (text) V.ai.open = true;
     app.go(text ? '#/inbound' : to || r.home);
-    U.toast('现在是 ' + r.label, was.id === r.id && was.branch === r.branch || /^#\/login/.test(from) ? {} : { btn: { label: '切回 ' + was.label, act: 'seat', data: { role: was.id, branch: was.branch || '', to: from } } });
-    if (text) {                                   // the same message, read again for the seat it belongs to
+    U.toast('现在是 ' + r.label, was.id === r.id || /^#\/login/.test(from) ? {} : { btn: { label: '切回 ' + was.label, act: 'seat', data: { role: was.id, to: from } } });
+    if (text) {                                   // the same message, read again for the company it belongs to
       box = document.getElementById('ai-text');
       if (box) { box.value = text; run('ai-run', box, null); }
     }
-  };
-  A.station = function (el) {
-    var b = el.getAttribute('data-branch'), path = parse(cur).path;
-    if (!TS.BRANCHES[b]) return;
-    S.setBranch(b);
-    resetView();
-    U.closeLayer(); clearToasts();
-    app.go(/^\/(trip\/|edit|new|cw\/|alloc\/)/.test(path) ? S.role().home : '#' + path);
-    U.toast('现在是 ' + S.role().label);
   };
   /* − and + beside a number */
   A.step = function (el) {
@@ -345,7 +321,7 @@
       f(all[i], key + '#' + n);
     }
   }
-  /* repaint the page on screen. opt.fresh: a new page or a new seat, so nothing typed before is carried over */
+  /* repaint the page on screen. opt.fresh: a new page or another account, so nothing typed before is carried over */
   app.render = function (opt) {
     opt = opt || {};
     var el = document.getElementById('app'), r = parse(cur), hit = match(r.path), keep = {}, focus = null, i, body;
@@ -418,7 +394,7 @@
       if (href && href.charAt(0) === '#' && href.length > 1) { ev.preventDefault(); U.closeLayer(); app.go(href); }
     }
   }
-  function textLike(el) { return el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(el.type)); }
+  function textLike(el) { return el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file)$/.test(el.type)); }
   function onInput(ev) {
     var el = closest(ev.target, '[data-in]');
     if (!el || composing || ev.isComposing || !textLike(el)) return;      // selects and checkboxes speak through "change"
@@ -496,11 +472,8 @@
     var qs = parse('?' + String(location.search || '').replace(/^\?/, '')).q;
     if (!(saved && saved.st && S.adopt(saved.st))) S.load();
     if (qs.reset) S.reset();
-    if (qs.seat) {
-      var p = qs.seat.split('@');
-      if (TS.ROLES[p[0]]) { S.setRole(p[0]); if (TS.BRANCHES[p[1]]) S.setBranch(p[1]); }
-    }
-    if (qs.quiet || (qs.seat && TS.ROLES[qs.seat.split('@')[0]])) S.setWelcomed();     // straight in, past the sign-in
+    if (TS.ROLES[qs.seat]) S.setRole(qs.seat);
+    if (qs.quiet || TS.ROLES[qs.seat]) S.setWelcomed();                               // straight in, past the sign-in
     TS.CFG.framed = framed();
     if (TS.I18N && TS.I18N.boot) {
       if (qs.collect) TS.I18N.misses = {};                               // for tools: list what has no English yet

@@ -6,7 +6,7 @@
       the key lives in the .env file next to this script (or in the OPENAI_API_KEY environment variable), is used
       only for the calls made from this file, and is never sent to the browser.
 
-   What goes to OpenAI: the one message the operator typed, which company and station the operator works at,
+   What goes to OpenAI: the one message the operator typed, which company the operator works for,
    today's date and the list of station codes (store: false).
    What does not: trips, loads, prices, customers' records. Space, route, time and fees are worked out by the
    mockup's own rules, not by the model.
@@ -94,7 +94,7 @@ function instructions(ctx) {
   return [
     'You read one freight request written by a logistics operator, in Chinese and/or English, and turn it into fields.',
     'Two companies share trucks: AGS and SpeedX (also written Speedx, SpeedS, SPX; return it as "SPX").',
-    'The writer works for ' + ctx.co + ' at the ' + ctx.branch + ' station. Today is ' + ctx.today + '.',
+    'The writer works for ' + ctx.co + '. Today is ' + ctx.today + '.',
     'Stations with warehouses (use these codes): ' + ctx.hubs.join(', ') + '. Delivery stations (use these codes): ' + ctx.stations.join(', ') + '.',
     'City names and misspellings map to the nearest code ("OOD" and "Chicago" mean ORD). If a place is not in the lists, return null for it.',
     'Rules:',
@@ -241,7 +241,7 @@ async function api(req, res, url) {
     if (!cfg.key) return send(res, 200, { ok: false, error: '还没有配置 API Key。', configured: false });
     const text = clean(body.text, 1200).trim();
     if (!text) return send(res, 400, { ok: false, error: '没有内容。' });
-    const ctx = { co: body.co === 'SPX' ? 'SpeedX' : 'AGS', branch: codes([body.branch], 1)[0] || 'ORD',
+    const ctx = { co: body.co === 'SPX' ? 'SpeedX' : 'AGS',
                   today: /^\d{4}-\d{2}-\d{2}$/.test(String(body.today)) ? String(body.today) : new Date().toISOString().slice(0, 10),
                   hubs: codes(body.hubs, 20), stations: codes(body.stations, 80) };
     const out = await readSentence(cfg, text, ctx);

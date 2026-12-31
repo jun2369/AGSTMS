@@ -62,7 +62,7 @@ async function ok(name, fn) {
   catch (e) { console.log('FAIL  ' + name + '\n      ' + (e && e.message)); process.exitCode = 1; }
 }
 const LANE = 'Lane LAX to ORD ,, Alex  4 skids/ 1000 kgs  ready 12/31  Morning / afternoon / Evening  , Client : Sunrise   SPEEDX : BILL / PAY trucker';
-const ctx = { text: LANE, co: 'AGS', branch: 'LAX', today: '2026-12-30', hubs: ['ORD', 'LAX'], stations: ['IND', 'STL'] };
+const ctx = { text: LANE, co: 'AGS', today: '2026-12-30', hubs: ['ORD', 'LAX'], stations: ['IND', 'STL'] };
 
 (async () => {
   await new Promise((r) => stub.listen(STUB_PORT, '127.0.0.1', r));
@@ -103,7 +103,7 @@ const ctx = { text: LANE, co: 'AGS', branch: 'LAX', today: '2026-12-30', hubs: [
     assert.strictEqual(f.type, 'json_schema'); assert.strictEqual(f.strict, true); assert.strictEqual(f.schema.additionalProperties, false);
     assert.deepStrictEqual(f.schema.required.slice().sort(), Object.keys(f.schema.properties).sort());
     assert.deepStrictEqual(Object.keys(call.body).sort(), ['input', 'instructions', 'model', 'store', 'text']);
-    assert.ok(/LAX station/.test(call.body.instructions) && /2026-12-30/.test(call.body.instructions) && /IND, STL/.test(call.body.instructions));
+    assert.ok(/writer works for AGS/.test(call.body.instructions) && /2026-12-30/.test(call.body.instructions) && /IND, STL/.test(call.body.instructions));
   });
   await ok('where only Chat Completions exists the same question is asked that way; a wrong model is explained', async () => {
     await ask('POST', '/api/ai/key', { model: 'chat-only' });

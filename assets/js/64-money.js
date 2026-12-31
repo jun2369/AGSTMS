@@ -1,8 +1,8 @@
 /* Money, in two places. 费用与账单: what the two companies owe each other for shared space, shown to each side
    only as far as that side may see it, with the rule the amounts come from. Push to CargoWise: AGS's own file for a
-   trip, laid out the way CargoWise holds it: the truck is a Consol, each AGS booking on it a Shipment, each stretch
-   of road a Leg, every charge on a shipment or on the consol with its charge code.
-   What a seat sees follows S.canSee / S.cargoView / S.can: nothing here widens it. */
+   trip, laid out the way CargoWise holds it: the truck is a Consol, each AGS order on it a Shipment, the way it goes a
+   Leg, every charge on a shipment or on the consol with its charge code.
+   What a role sees follows S.canSee / S.cargoView / S.can: nothing here widens it. */
 (function (root) {
   'use strict';
   var TS = root.TS = root.TS || {};
@@ -12,7 +12,7 @@
   V.cwTab = 'todo';                  // the CargoWise list's tab
 
   function office(role) { return role.kind === 'ops' || role.kind === 'fin'; }
-  function running(trip) { return ['confirmed', 'loading', 'transit', 'done'].indexOf(trip.status) >= 0; }
+  var running = S.running;
   function sum(list, f) { return list.reduce(function (n, x) { return n + (Number(f(x)) || 0); }, 0); }
   function note(tone, icon, html) { return '<div class="note ' + tone + '">' + ic(icon) + '<div>' + html + '</div></div>'; }
   function head(title, right, tip) { return '<header class="pagehead"><h1>' + title + (tip ? ' ' + U.q(tip) : '') + '</h1>' + (right ? '<div class="a">' + right + '</div>' : '') + '</header>'; }
@@ -20,7 +20,7 @@
   function fold(title, body, open) { return '<details class="why"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; }
   function involved(trip, co) { return co === trip.owner || trip.cargo.some(function (c) { return c.owner === co; }); }
   function stat(n, label, cls) { return '<div class="ls ' + (cls || '') + '"><span>' + label + '</span><b class="num">' + n + '</b></div>'; }
-  /* the parts of 结算, the same line on every one of its pages. The finance seat reaches two of them from its navigation */
+  /* the parts of 结算, the same line on every one of its pages. Finance reaches two of them from its navigation */
   function billTabs(role, cur) {
     var ops = role.kind === 'ops', n = P.counts(role);
     return P.tabs([['open', '#/billing', '账单', n.bill], ['ledger', '#/billing?f=ledger', '内部账'], ops && ['alloc', '#/alloc', '成本分摊'], ops && role.co === 'AGS' && ['cw', '#/cw', TS.CFG.erp, n.cw], ['rule', '#/billing?f=rule', '规则']], cur);
@@ -33,7 +33,7 @@
   var BILL_TASKS = ['issue_bill', 'confirm_bill', 'settle_bill'];
 
   /* ===================================================== 费用与账单 (both offices) */
-  /* every trip with a fee between the two companies that this seat may see */
+  /* every trip with a fee between the two companies that this role may see */
   function feeRows(role) {
     return S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).map(function (t) {
       var fee = S.fee(t);
@@ -45,7 +45,7 @@
   function feeRow(x, role) {
     var t = x.trip, fee = x.fee, b = x.bill, stt = TS.BILL_STATUS[x.status], est = fee.estimate && x.status === 'none', notes = (b.notes || []).length, next = '';
     if (x.mine) next = U.taskActs(x.task);
-    else if (x.task) next = '<span class="soft">等 ' + TS.CO[S.seatOf(x.task).co].name + '</span>' + U.btn('提醒', 'nudge', { task: x.task.id }, 'small ghost', 'bell');
+    else if (x.task) next = '<span class="soft">等 ' + TS.CO[TS.ROLES[x.task.role].co].name + '</span>' + U.btn('提醒', 'nudge', { task: x.task.id }, 'small ghost', 'bell');
     return '<div class="row' + (x.mine ? ' mine' : '') + '"><span class="amt"><b class="num">' + E.usd(x.amount) + '</b>' + (est ? '<small>估算</small>' : '') + '</span>' +
       '<div class="g"><b>' + TS.CO[fee.rider].name + ' 付 ' + (x.mode === 'pay' ? '卡车公司' : TS.CO[fee.payee].name) + '</b><small><a href="#/trip/' + t.id + '?f=money">' + t.id + '</a><span>' + esc(E.lane(t)) + '</span><span>' + fee.pallets + ' 板</span><span>' + TS.SETTLE[x.mode].short + '</span>' +
       (notes ? '<span class="talk">' + ic('msg') + notes + '</span>' : '') + '</small></div><span class="st">' + U.pill(stt.tone, stt.label) + '</span>' + (next ? '<div class="a">' + next + '</div>' : '') + '</div>';
@@ -73,19 +73,18 @@
   var MODES = [['per_pallet', '按板数', '每板一个固定单价'], ['alloc', '按成本分摊', 'TMS 的做法：主车成本分摊到车上每一行货，搭车方的货分到多少就付多少'],
                ['pro_rata', '按板位分摊', '主车费用 × 占用板位 ÷ 总板位'], ['per_mile', '按板 × 里程', '板数 × 英里 × 单价']];
   function rulePanel(role) {
-    var r = S.rule(), can = role.id === 'ags_fin', ex = { pallets: 3, positions: 3, capacity: 26, loaded: 20, linehaul: 1450, miles: 185, addedStops: 1 }, fee = E.shareFee(r, ex), mode = MODES.filter(function (m) { return m[0] === r.mode; })[0] || MODES[0];
+    var r = S.rule(), can = role.id === 'ags_fin', ex = { pallets: 3, positions: 3, capacity: 26, loaded: 20, linehaul: 4650, miles: 2000 }, fee = E.shareFee(r, ex), mode = MODES.filter(function (m) { return m[0] === r.mode; })[0] || MODES[0];
     var body;
     if (can) {
       body = '<div class="fgrid">' + U.field('计费方式 ' + U.q(mode[2]), U.seg('rule-set', 'mode', MODES, r.mode, '计费方式'), { wide: true }) +
         (r.mode === 'per_pallet' ? U.field('每板 $', '<input type="number" id="rule-perPallet" min="0" step="5" data-in="rule-set" data-k="perPallet" value="' + r.perPallet + '">', { id: 'rule-perPallet' }) : '') +
         (r.mode === 'per_mile' ? U.field('每板每英里 $', '<input type="number" id="rule-perPalletMile" min="0" step="0.01" data-in="rule-set" data-k="perPalletMile" value="' + r.perPalletMile + '">', { id: 'rule-perPalletMile' }) : '') +
-        U.field('多停一站 $', '<input type="number" id="rule-extraStop" min="0" step="5" data-in="rule-set" data-k="extraStop" value="' + r.extraStop + '">', { id: 'rule-extraStop' }) +
         U.field('板数按', U.seg('rule-set', 'basis', [['actual', '实际装车'], ['planned', '计划']], r.basis, '结算依据'), {}) + '</div>';
     } else {
       body = U.kv([['计费方式', '<b>' + mode[1] + '</b> ' + U.q(mode[2])], r.mode === 'per_pallet' ? ['每板', E.usd(r.perPallet)] : r.mode === 'per_mile' ? ['每板每英里', '$' + r.perPalletMile] : null,
-        ['多停一站', E.usd(r.extraStop)], ['板数按', r.basis === 'actual' ? '实际装车' : '计划']]);
+        ['板数按', r.basis === 'actual' ? '实际装车' : '计划']]);
     }
-    body += '<p class="soft">例：3 板、185 mi、多停 1 站 = <b class="num">' + E.usd(fee.amount) + '</b> ' + U.q(fee.formula) + '</p>';
+    body += '<p class="soft">例：3 板、2,000 mi = <b class="num">' + E.usd(fee.amount) + '</b> ' + U.q(fee.formula) + '</p>';
     return U.panel('结算规则', body, { id: 'rule', right: '<span class="tag">' + (can ? '可修改' : '由 AGS 财务维护') + '</span>' });
   }
   A['rule-set'] = function (el, ev) {
@@ -103,37 +102,41 @@
 
   /* who may read what, as a table: the page's own answer to "切换角色，检查费用权限" */
   function matrix(role) {
-    var cols = [['ags_ops', 'AGS 运营'], ['ags_fin', 'AGS 财务 / 管理员'], ['spx_ops', 'SpeedX 运营'], ['wh', '仓库（两家）'], ['driver', '司机']];
+    var cols = [['ags_ops', 'AGS 运营'], ['ags_fin', 'AGS 财务'], ['spx_ops', 'SpeedX 运营'], ['wh', '仓库（两家）']];
     var rows = [
-      ['车次、路线、时间、装载图', 1, 1, 1, '只看经过本仓的', '只看已确认的'],
-      ['对方货物的运单号、品名', '只看自己车上的', '只看自己车上的', '只看自己车上的', '只看本仓过手的', 0],
-      ['搭车费用和账单（两家之间）', 1, 1, 1, 0, 0],
-      ['AGS 的客户、向客户收的金额', 1, 1, 0, 0, 0],
-      ['AGS 的干线成本、成本分摊、毛利', 1, 1, 0, 0, 0],
-      ['SpeedX 的客户、成本、毛利', 0, 0, 1, 0, 0],
-      [TS.CFG.erp + ' 文件、Charge code、组织代码', 1, 1, 0, 0, 0],
-      ['内部备注', '只看 AGS 的', '只看 AGS 的', '只看 SpeedX 的', 0, 0],
-      ['结算规则', '查看', '查看 + 修改', '查看', 0, 0]
+      ['所有订单的路线、板数、状态、创建人', 1, 1, 1, 1],
+      ['车次、装载图、照片', '自己的，和对方开放的', '自己的，和搭过的', '自己的，和对方开放的', '要装卸的车'],
+      ['搭车费用和账单（两家之间）', 1, 1, 1, 0],
+      ['AGS 的客户、向客户收的金额', 1, 1, 0, 0],
+      ['AGS 的卡车成本、成本分摊、毛利', 1, 1, 0, 0],
+      ['SpeedX 的客户、成本、毛利', 0, 0, 1, 0],
+      [TS.CFG.erp + ' 文件、Charge code、组织代码', 1, 1, 0, 0],
+      ['内部备注', '只看 AGS 的', '只看 AGS 的', '只看 SpeedX 的', 0],
+      ['结算规则', '查看', '查看 + 修改', '查看', 0]
     ];
     var me = role.kind === 'wh' ? 'wh' : role.id;
     function cell(v) { return v === 1 ? '<span class="yes">' + ic('check') + '能看</span>' : v === 0 ? '<span class="no">' + ic('lock') + '看不到</span>' : '<span class="some">' + v + '</span>'; }
     return '<div class="tablewrap"><table class="tbl matrix"><thead><tr><th>信息</th>' + cols.map(function (c) { return '<th class="' + (c[0] === me ? 'me' : '') + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) { return '<tr><td>' + r[0] + '</td>' + cols.map(function (c, i) { return '<td class="' + (c[0] === me ? 'me' : '') + '">' + cell(r[i + 1]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
   }
-  /* section 八 of the brief plus what came up since: each with what the mockup assumes for now */
+  /* what the business still has to decide: each with what the mockup assumes for now */
   P.openRules = function () {
     var erp = TS.CFG.erp;
     return [
-      ['OOD / ORD 是否同一地点；两家仓库的准确名称和地址', 'OOD 按 ORD 处理；每个站各有一个 AGS 仓和一个 SpeedX 仓，名称和地址是示例。'],
+      ['哪些邮箱后缀可以登录', '演示里是编的后缀。正式系统走公司的 Microsoft 登录（SSO），只认公司邮箱。'],
+      ['标签的最终格式', '每板一张：公司和序号（AGS-1、SPEEDX-1）、起点到终点、车次号、订单号、条码；4×6 和 2×3 in 两种尺寸。'],
+      ['每种邮件什么时候发、发给谁', '在「邮件设置」里按类型选收件人。现在只写好、不发送，等 ' + TS.CFG.robot + ' 接通。'],
+      ['照片存在哪里，存多久', '演示里只存在这个浏览器。正式系统存到公司的文件存储。'],
+      ['卡车只有起点和终点，对方的货怎么交接', '搭车的货由货主送到装车仓，到达后在到达仓提走。'],
+      ['两家仓库的准确名称和地址；OOD / ORD 是否同一地点', '每个站各有一个 AGS 仓和一个 SpeedX 仓，名称和地址是示例；OOD 按 ORD 处理。'],
       ['「票」「板」怎么换算；不同尺寸的板怎么计量', '一条订单是一票，按板计量。标准板 48×40 占 1 个板位，方板、欧标板、超规板按实际尺寸排布；可堆叠的货 2 板叠 1 位。'],
-      ['哪些车次默认可共享；谁有权发布、审批、撤回', '默认不共享；由发起方出发站的运营发布、审批和撤回。'],
-      ['搭车费用按板数、占用空间、路程、额外停靠，还是其他方式', '四种方式可切换：按板固定单价、按成本分摊（TMS 现行做法：车的成本分摊到货物行，再按 Booking 汇总）、按板位分摊、按板 × 里程；外加额外停靠费，也可以直接填双方议定金额。'],
-      ['成本分摊用哪个依据；按成本分摊收费时，搭车方能从金额和占比反推出主车成本，是否可以接受', '依据可选托盘数、体积、重量或手动，每趟车由车主方选，默认托盘数。公式只显示占比，不显示主车金额；也可以改成按双方约定的基准价分摊。'],
-      ['货物行的件数（包裹）从哪里来', '演示里的件数是示例值。正式系统里 SpeedX 按包裹维度传入，AGS 的订单也带上件数明细，成本才能分到每一件。'],
-      ['SpeedX 发起车次时，SpeedX 能看到哪些费用；AGS 财务负责哪些操作', '两家都只看到搭车费用和账单。AGS 一侧的出账、确认、结算和 ' + erp + ' 由 AGS 财务操作；SpeedX 一侧暂时由 SpeedX 运营操作。'],
-      ['仓库和司机是直接登录，还是通过通知链接接收和确认任务', '按直接登录做：仓库只有「装卸任务」，司机只有「我的行程」。改成通知链接时页面内容不变。'],
+      ['哪些车次默认可共享；谁有权发布、审批、撤回', '默认不共享；由车主方的运营发布、审批和撤回。'],
+      ['搭车费用按板数、占用空间、路程，还是其他方式', '四种方式可切换：按板固定单价、按成本分摊（TMS 现行做法）、按板位分摊、按板 × 里程；也可以直接填双方议定金额。'],
+      ['成本分摊用哪个依据；搭车方能从占比反推出主车成本，是否可以接受', '依据可选托盘数、体积、重量或手动，默认托盘数。公式只显示占比，不显示主车金额。'],
+      ['货物行的件数（包裹）从哪里来', '演示里的件数是示例值。正式系统里两家的订单都带上件数明细，成本才能分到每一件。'],
+      ['SpeedX 能看到哪些费用；AGS 财务负责哪些操作', '两家都只看到搭车费用和账单。AGS 一侧的出账、确认、结算和 ' + erp + ' 由 AGS 财务操作；SpeedX 一侧暂时由 SpeedX 运营操作。'],
       ['同一票写了「BILL / PAY trucker」两种结算方式时，由谁定', '收单时系统会追问，点一下选定；没写就默认 BILL。'],
-      ['和 ' + TS.CFG.sheet + ' 怎么对接', '演示里可以从表格带入订单。建议正式做成同一个平台里的模块：按 MAWB 关联，状态和到站时间写回表格。'],
+      ['和 ' + TS.CFG.sheet + ' 怎么对接', '建议做成同一个平台里的模块：按 MAWB 关联，状态和送达时间写回表格。'],
       [erp + ' 的 Consol / Shipment 编号规则、Charge code 字典、组织代码', '都是示例值；正式对接时取 ' + erp + ' 的字典。'],
       ['DO（派车单）的格式、编号规则，由谁发给卡车公司', '演示里一趟车一张 DO（DO-车次号），车次确认后可以打印。']
     ];
@@ -142,7 +145,7 @@
 
   P.billing = function () {
     var role = S.role();
-    if (!office(role)) return '<div class="page">' + U.empty('lock', '费用不对仓库和司机开放', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
+    if (!office(role)) return '<div class="page">' + U.empty('lock', '费用不对仓库开放', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
     var co = role.co, mine = TS.CO[co].name, other = TS.CO[TS.other(co)].name, f = V.q.f || '', part = f === 'ledger' ? 'ledger' : f ? 'rule' : 'open';
     var html = '<div class="page">' + head(role.kind === 'fin' ? '账单' : '结算') + billTabs(role, part);
     if (part === 'ledger') return html + ledger(role) + '</div>';
@@ -181,7 +184,7 @@
       .sort(function (a, c) { return c.trip.stops[0].arrive - a.trip.stops[0].arrive; });
     function inTab(x, tab) { var s = x.cw.status; return tab === 'all' || (tab === 'todo' ? s === 'none' || s === 'stale' : s === tab); }
     var tab = V.cwTab, list = all.filter(function (x) { return inTab(x, tab); });
-    var html = '<div class="page">' + head(role.kind === 'fin' ? 'Push to ' + TS.CFG.erp : '结算', '', role.kind === 'fin' ? '一趟车 = 一个 Consol，每条 AGS 订单 = 一个 Shipment，每段路 = 一个 Leg。' : '') + (role.kind === 'ops' ? billTabs(role, 'cw') : '') +
+    var html = '<div class="page">' + head(role.kind === 'fin' ? 'Push to ' + TS.CFG.erp : '结算', '', role.kind === 'fin' ? '一趟车 = 一个 Consol，每条 AGS 订单 = 一个 Shipment，起点到终点 = 一个 Leg。' : '') + (role.kind === 'ops' ? billTabs(role, 'cw') : '') +
       '<div class="toolbar">' + tabs('cw-tab', [['todo', '待推送', all.filter(function (x) { return inTab(x, 'todo'); }).length], ['pushed', 'Pushed', all.filter(function (x) { return inTab(x, 'pushed'); }).length],
         ['completed', 'Completed', all.filter(function (x) { return inTab(x, 'completed'); }).length], ['all', '全部', 0]], tab) + '<span class="sp"></span>' + U.priv('AGS') + '</div>';
     if (!list.length) return html + quiet(tab === 'todo' ? '没有等着推送的车次' : '这里没有车次') + '</div>';
@@ -210,13 +213,6 @@
     }
     return out;
   }
-  /* which legs a line of freight rides: "Leg 1–2" */
-  function legsOf(trip, x) {
-    var pi = -1, di = -1;
-    trip.stops.forEach(function (s, i) { if (pi < 0 && s.kind === 'pickup' && s.loc === x.from) pi = i; if (s.kind === 'drop' && s.loc === x.to) di = i; });
-    if (pi < 0 || di <= pi) return '';
-    return di - pi === 1 ? 'Leg ' + di : 'Leg ' + (pi + 1) + '–' + di;
-  }
   function shLabel(x) { return (x.no || '未编号') + ' · ' + x.booking + (x.ref ? ' · ' + x.ref : ''); }
 
   P.cw = function (id) {
@@ -224,7 +220,7 @@
     if (!(office(role) && role.co === 'AGS')) return agsOnly(role);
     if (!trip) return '<div class="page">' + U.empty('truck', '找不到车次 ' + esc(id), '', U.btn('返回', 'go', { to: '#/cw' }, 'primary')) + '</div>';
     if (!S.can(role.id, 'cw', trip)) {
-      return '<div class="page">' + U.empty('info', '这趟车现在不能推送', !S.canSee(role.id, trip) ? '它不经过你所在的站。' : !running(trip) ? '车次确认后才能推送。' : '车上没有 AGS 的货。', U.btn('返回', 'go', { to: '#/cw' }, 'primary')) + '</div>';
+      return '<div class="page">' + U.empty('info', '这趟车现在不能推送', !S.canSee(role.id, trip) ? '它不对你开放。' : !running(trip) ? '车次确认后才能推送。' : '车上没有 AGS 的货。', U.btn('返回', 'go', { to: '#/cw' }, 'primary')) + '</div>';
     }
     if (!V.cw || V.cw.trip !== id) V.cw = draftOf(trip);
     var d = V.cw, cw = S.cwOf(trip), st = TS.CW_STATUS[cw.status], done = cw.status === 'completed', lines = norm(d.lines);
@@ -247,7 +243,7 @@
     html += U.panel('', fold('Shipment（' + cw.shipments.length + '）', cw.shipments.length ? '<div class="rows">' + cw.shipments.map(function (x) {
       var b = S.booking(x.booking), ar = sum(lines.filter(function (l) { return l.sh === x.booking && l.kind === 'rev'; }), function (l) { return l.amount; });
       return '<div class="row line"><span class="qty ags"><b>' + x.pallets + '</b>板</span><div class="g"><b>' + (x.no ? esc(x.no) : '推送后生成') + '</b><small>' + (b ? '<button type="button" class="tid sm" data-act="bk-open" data-bk="' + b.id + '">' + b.id + '</button>' : '') + '<span>' + esc(x.ref || '') + '</span><span>' + esc(x.client || '') + '</span><span>' +
-        TS.LOCS[x.from].code + ' → ' + TS.LOCS[x.to].code + '</span><span>' + legsOf(trip, x) + '</span></small></div><b class="num">' + (ar ? E.usd(ar) : '—') + '</b></div>';
+        TS.LOCS[x.from].code + ' → ' + TS.LOCS[x.to].code + '</span></small></div><b class="num">' + (ar ? E.usd(ar) : '—') + '</b></div>';
     }).join('') + '</div>' : quiet('车上没有 AGS 的订单', 'info'), true) +
       fold('Leg（' + (trip.stops.length - 1) + '）', '<div class="tablewrap"><table class="tbl"><thead><tr><th>#</th><th>从</th><th>到</th><th>离开</th><th>到达</th><th class="r">里程</th><th>状态</th></tr></thead><tbody>' + legRows(trip) + '</tbody></table></div>'), {});
 
@@ -296,7 +292,7 @@
     tree += '</ul></li></ul>';
 
     var log = (cw.log || []).slice().reverse();
-    html += U.panel('', fold('文件结构预览', '<div id="cw-tree">' + tree + '</div>') + (log.length ? fold('推送记录（' + log.length + '）', '<ol class="hist">' + log.map(function (x) { return '<li><time>' + E.dt(x.at) + '</time><span><b>' + esc(x.by) + '</b> ' + esc(x.text) + '</span></li>'; }).join('') + '</ol>') : ''), { cls: 'quiet' }) + push + '</div>';
+    html += U.panel('', fold('文件结构预览', '<div id="cw-tree">' + tree + '</div>') + (log.length ? fold('推送记录（' + log.length + '）', '<ol class="hist">' + log.map(function (x) { return '<li><time>' + E.dt(x.at) + '</time><span><b>' + U.mail(x.by) + '</b> ' + esc(x.text) + '</span></li>'; }).join('') + '</ol>') : ''), { cls: 'quiet' }) + push + '</div>';
     return html;
   };
 
@@ -314,7 +310,7 @@
       }).join('') + '</span></div>';
     if (!a.cost) body += note('warn', 'alert', a.own ? '这趟车还没填卡车成本。' : '这趟车还没有搭车费用。');
     body += '<div class="rows">' + a.rows.map(function (r) {
-      var c = S.cargoView(role.id, r.c, trip), ownLine = r.c.owner === co, b = ownLine && r.c.booking ? S.booking(r.c.booking) : null, w = Number(r.c.weight) || 0;
+      var c = S.cargoView(role.id, r.c), ownLine = r.c.owner === co, b = ownLine && r.c.booking ? S.booking(r.c.booking) : null, w = Number(r.c.weight) || 0;
       var val = a.basis === 'weight' ? E.num(w) : a.basis === 'volume' ? E.num(E.cube(r.c)) : E.loaded(r.c);
       return '<div class="row line alloc"><span class="qty ' + TS.CO[r.c.owner].cls + '"><b>' + E.loaded(r.c) + '</b>板</span><div class="g"><b>' + (c.ref || c.desc ? esc([c.ref, c.desc].filter(Boolean).join(' · ')) : TS.CO[r.c.owner].name + ' 的货') + '</b><small>' +
         (b ? '<button type="button" class="tid sm" data-act="bk-open" data-bk="' + b.id + '">' + b.id + '</button>' : U.co(r.c.owner)) + (manual || a.basis === 'pallets' ? '' : '<span>' + val + ' ' + unit + '</span>') + '<span>' + E.num(r.pcs) + ' 件</span>' + (r.pcs && a.cost ? '<span>$' + r.each.toFixed(2) + ' / 件</span>' : '') + '</small></div>' +
@@ -325,8 +321,8 @@
     var gc = 0, gp = 0;
     a.rows.forEach(function (r) { if (r.c.owner !== co) { gc += r.cost; gp += r.pct; } });
     body += '<h3 class="mini-h">按 Booking 汇总</h3><div class="tablewrap"><table class="tbl"><thead><tr><th>Booking</th><th class="r">板数</th><th class="r">成本</th><th class="r">向客户收</th><th class="r">差额</th></tr></thead><tbody>' + a.bookings.map(function (g) {
-      var ownB = g.owner === co, b = ownB && g.booking ? S.booking(g.booking) : null, legs = b ? S.bookingLinks(b).length : 1;
-      return '<tr class="' + (ownB ? '' : 'guest') + '"><td>' + (b ? '<b>' + b.id + '</b>' : U.co(g.owner)) + '<small>' + (ownB ? esc(g.ref || '') + (legs > 1 ? ' · 分 ' + legs + ' 段' : '') : '搭车的货') + '</small></td><td class="r">' + g.pallets + '</td><td class="r"><b class="num">' + E.usd(g.cost) + '</b></td>' +
+      var ownB = g.owner === co, b = ownB && g.booking ? S.booking(g.booking) : null;
+      return '<tr class="' + (ownB ? '' : 'guest') + '"><td>' + (b ? '<b>' + b.id + '</b>' : U.co(g.owner)) + '<small>' + (ownB ? esc(g.ref || '') : '搭车的货') + '</small></td><td class="r">' + g.pallets + '</td><td class="r"><b class="num">' + E.usd(g.cost) + '</b></td>' +
         '<td class="r">' + (ownB && g.bill ? '<span class="num">' + E.usd(g.bill) + '</span>' : '<span class="soft">—</span>') + '</td><td class="r">' + (ownB && g.bill ? '<b class="num">' + E.usd(g.bill - g.cost) + '</b>' : '<span class="soft">—</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     if (a.own && gc) body += '<p class="soft">' + other + ' 的货分到 <b class="num">' + E.usd(gc) + '</b>（' + gp.toFixed(1) + '%）' + (a.fee ? '，现在向 ' + other + ' 收 <b class="num">' + E.usd(a.fee.amount) + '</b> ' + U.q(a.fee.formula) : '') + '</p>';
@@ -344,7 +340,7 @@
     S.setAlloc(trip.id, role.co, { manual: m }); TS.app.render();
   };
   A['alloc-trip'] = function (el) { TS.app.go('#/alloc/' + el.value); };
-  /* the trips whose cost this seat's company spreads: its own trucks with a cost, and the rides it pays for */
+  /* the trips whose cost this role's company spreads: its own trucks with a cost, and the rides it pays for */
   function allocTrips(role) {
     return S.visibleTrips(role.id).filter(function (t) {
       if (!allocCan(t, role) || t.status === 'draft' || !E.cargoOf(t).length) return false;
@@ -353,7 +349,7 @@
   }
   P.alloc = function (id) {
     var role = S.role();
-    if (!office(role)) return '<div class="page">' + U.empty('lock', '费用不对仓库和司机开放', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
+    if (!office(role)) return '<div class="page">' + U.empty('lock', '费用不对仓库开放', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
     var co = role.co, trips = allocTrips(role), trip = id ? S.trip(id) : null;
     if (trip && trips.indexOf(trip) < 0) trip = null;
     if (!trip) trip = trips.filter(function (t) { return t.owner === co && E.riders(t).length; })[0] || trips[0] || null;
