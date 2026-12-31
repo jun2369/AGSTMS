@@ -73,7 +73,7 @@
   await step('add a drop', async () => { await click('[data-act=form-stop][data-op=add][data-kind=drop]'); await set('f-stop-2-loc', 'ST_STL'); });
   await step('add a via', async () => { await click('[data-act=form-stop][data-op=add][data-kind=via]'); });
   await step('remove it', async () => { const k = $$('[data-act=form-stop][data-op=del]').filter(vis); k[1].click(); await sleep(30); });
-  await step('pick bookings', async () => { await click('[data-act=form-pick-open]'); });
+  await step('pick bookings', async () => { await click('[data-act=form-pick-open]'); const rows = $$('.modal .pickrow'); ok(rows.length && rows.every(r => r.querySelector('.tag.src')), 'each booking says where it came from'); });
   await step('close the list', async () => { await click('.modal [data-act=layer-close]'); });
   await step('freight by hand', async () => { await click('[data-act=form-line][data-op=add]'); const i = TS.V.form.cargo.length - 1; await set('f-cargo-' + i + '-to', 'ST_IND'); await set('f-cargo-' + i + '-pallets', 6); await click('[data-act=form-line][data-op=add]'); await set('f-cargo-' + (i + 1) + '-to', 'ST_STL'); });
   await step('3D in the form', async () => { await click('[data-act=view3d][data-v="1"]'); scan('3d'); await click('[data-act=view3d][data-v="0"]'); });
@@ -106,6 +106,14 @@
   await step('comment sent', async () => { const i = $$('[data-enter=cm-send]').filter(vis)[0]; i.value = 'Use door 4'; await click('[data-act=cm-send]'); });
   await step('reply', async () => { await click('[data-act=cm-reply]'); const i = $$('[data-enter=cm-send]').filter(vis)[0]; i.value = 'OK'; const b = i.parentElement.querySelector('[data-act=cm-send]'); b.click(); await sleep(30); });
   await step('resolve', async () => { await click('[data-act=cm-resolve]'); });
+  await step('the table of runs', async () => {
+    await signIn('DRV'); const n = () => $$('.run-t .run').length, more = () => $$('.run-more').length, all = n(); ok(all >= 3 && !more(), 'a line for each run, nothing open');
+    await click('.run-t .run .c-lane'); ok(more() === 1 && $$('.run-more .stops').length === 1, 'a click on the line opens it'); scan('a run open');
+    await click('.run-t .run .c-x button', 1); ok(more() === 1 && $$('.run-t .run')[1].classList.contains('on'), 'the next one opens instead');
+    await click('.run-t .run .c-x button', 1); ok(!more(), 'and closes');
+    await click('[data-act=run-set][data-v=road]'); ok(n() > 0 && n() < all, 'only those on the road'); await click('[data-act=run-set][data-v=done]'); ok(n() > 1, 'the finished ones'); scan('runs done');
+    await click('[data-act=run-set][data-v=""]'); const s = find('.toolbar select'); s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(30); ok(n() > 0 && n() < all, 'one driver'); scan('one driver');
+  });
   /* 7 docks and driver, until everything is delivered */
   async function whole(id) {
     for (let guard = 0; guard < 60; guard++) {
@@ -129,6 +137,8 @@
   }
   await step('confirm if needed', async () => { await signIn('AGS', 'ops', 'ORD'); const t = S.trip(trip); if (t.status === 'open') { await go('#/trip/' + trip); await click('[data-act=trip-menu]'); await click('[data-act=confirm-trip]'); } ok(/confirmed|loading|staging/.test(S.trip(trip).status), 'status ' + S.trip(trip).status); });
   await step('docks and driver', async () => { await whole(trip); ok(S.trip(trip).status === 'done', 'done'); });
+  /* the seeded truck from LAX unloads at two warehouses, so the driver has to wait for a dock */
+  await step('a truck that unloads at warehouses', async () => { await whole('T-2014'); ok(S.trip('T-2014').status === 'done', 'done'); });
   /* 8 money */
   await step('issue the bill', async () => { await signIn('AGS', 'fin'); await click('[data-act=bill-issue], .row a[href*="f=money"], .row [data-act=go]'); if (!S.bill(trip).no) { await go('#/trip/' + trip + '?f=money'); await click('[data-act=bill-issue]'); } ok(S.bill(trip).no, 'bill number'); });
   await step('SpeedX confirms', async () => { await signIn('SPX', 'ops', 'ORD'); await go('#/trip/' + trip + '?f=money'); scan('spx money'); await click('[data-act=bill-confirm]'); ok(S.bill(trip).status === 'confirmed', 'confirmed'); });
@@ -141,7 +151,7 @@
   await step('push a clean trip', async () => { const t = S.get().trips.filter((x) => S.cwRelevant(x) && x.id !== trip).map((x) => x.id); for (const id of t.slice(0, 6)) { await go('#/cw/' + id); scan('cw ' + id); const b = $$('[data-act=cw-push]').filter(vis)[0]; if (b && !b.disabled) { b.click(); await sleep(150); scan('pushed ' + id); log.push('       push ' + id + ' «' + toast() + '»'); clearToasts(); } } });
   await step('fee rules', async () => { await go('#/billing?f=rule'); const i = $$('[data-in=rule-set]').filter(vis)[0]; if (i) { i.dispatchEvent(new Event('change', { bubbles: true })); await sleep(30); } });
   /* 9 when something goes wrong */
-  await step('report a delay', async () => { await signIn('DRV'); await click('[data-act=delay-open]'); scan('delay'); await click('[data-act=delay-do]'); });
+  await step('report a delay', async () => { await signIn('DRV'); await click('.run-t .run .c-x button'); await click('[data-act=delay-open]'); scan('delay'); await click('[data-act=delay-do]'); });
   await step('report a problem', async () => { await signIn('AGS', 'wh', 'ORD'); await click('[data-act=exc-report-open]'); scan('exc'); const n = $$('.modal input[type=text], .modal textarea').filter(vis)[0]; if (n) { n.value = '1 pallet too tall'; } await click('[data-act=exc-report-do]'); });
   await step('handle it', async () => { const x = S.get().trips.filter((t) => S.openExceptions(t).length)[0]; const r = TS.opsRole(x.owner); await signIn(x.owner, 'ops', x.branch); await go('#/trip/' + x.id); const b = $$('[data-act=exc-open]').filter(vis)[0]; if (!b) throw new Error('no button for the exception on ' + x.id + ' as ' + r); b.click(); await sleep(30); scan('exc-open'); const i = $$('.modal input[type=text], .modal textarea').filter(vis)[0]; i.value = 'Agreed, next truck'; await click('[data-act=exc-do]'); });
   await step('cancel a trip', async () => { await signIn('AGS', 'ops', 'ORD'); const t = S.get().trips.filter((x) => S.can('ags_ops', 'cancel', x))[0]; await go('#/trip/' + t.id); await click('[data-act=trip-menu]'); await click('[data-act=trip-cancel-open]'); scan('cancel'); await click('[data-act=trip-cancel-do]'); ok(S.trip(t.id).status === 'canceled', 'canceled'); });

@@ -892,10 +892,34 @@ body.is-dragging { cursor: grabbing; user-select: none; }
 .step.done .state { background: var(--ok-soft); color: var(--ok); }
 .step.now { border-color: var(--sun); background: var(--sun-soft); }
 .step.now .state { background: var(--sun); color: #3b2600; }
-.bigact { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.bigact small { color: var(--muted); }
-.waitline { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; color: var(--ink-2); }
-.waitline svg.ic { color: var(--sun-deep); }
+/* the driver's runs: one truck, one line, and the open one with its stops below it */
+.runs { background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.run-t { width: 100%; border-collapse: collapse; }
+.run-t th { text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--head); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.run-t th.r, .run-t .c-qty { text-align: right; }
+.run-t th:first-child { padding-left: 18px; }
+.run-t tr + tr > td { border-top: 1px solid var(--line); }
+.run-t .run { cursor: pointer; }
+.run-t .run > td { padding: 12px; vertical-align: middle; font-size: 14.5px; }
+.run-t .run > .c-when { padding-left: 18px; }
+.run-t .run:hover > td { background: var(--head); }
+.run-t .run.on > td { background: var(--blue-soft); }
+.run-t .run > td > b { display: block; }
+.run-t .s { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.run-t .s.late { color: var(--err); font-weight: 700; margin-top: 4px; }
+.run-t .c-when, .run-t .c-act { white-space: nowrap; }
+.run-t .c-when > b, .run-t .c-qty > b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.run-t .c-qty .s { display: none; }
+.run-t .c-next.wait > b { font-weight: 600; color: var(--muted); }
+.run-t .run > .c-act { text-align: right; padding-right: 4px; }
+.run-t .run > .c-x { width: 48px; padding: 0 10px 0 0; text-align: right; }
+.run-t .c-x svg.ic { transition: transform .15s; }
+.run-t .run.on .c-x svg.ic { transform: rotate(180deg); }
+.run-t .said { display: inline-flex; align-items: center; gap: 3px; margin-left: 9px; color: var(--blue-ink); font-weight: 700; vertical-align: -2px; }
+.run-t .said svg.ic { width: 14px; height: 14px; }
+.run-t .run-more > td { padding: 18px 20px 20px; }
+.run-t .run-more .stops { max-width: 780px; }
+.run-t .run-more > td > .a { margin-top: 14px; }
 .lp { font-family: var(--mono); font-size: 11.5px; background: var(--idle); border-radius: 5px; padding: 0 5px; }
 
 /* the DO sample */
@@ -1001,6 +1025,22 @@ body:has(.formbar) #toasts { bottom: 92px; }
   body.has-bnav #toasts { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
   body.has-bnav .formbar { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
   body.has-bnav:has(.formbar) #toasts { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
+  /* a run in three short lines: where, when and who, what next */
+  .run-t, .run-t tbody, .run-t .run-more, .run-t .run-more > td { display: block; }
+  .run-t thead { display: none; }
+  .run-t .run { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto 30px; gap: 6px 12px; align-items: center; padding: 13px 14px; grid-template-areas: "lane lane lane st x" "when qty who who who" "next next next act act"; }
+  .run-t tr + tr { border-top: 1px solid var(--line); }
+  .run-t .run.on { background: var(--blue-soft); }
+  .run-t .run > td { min-width: 0; width: auto; padding: 0 !important; border: 0 !important; background: none !important; }
+  .run-t .c-lane { grid-area: lane; } .run-t .c-st { grid-area: st; } .run-t .c-x { grid-area: x; } .run-t .c-when { grid-area: when; }
+  .run-t .c-who { grid-area: who; } .run-t .c-qty { grid-area: qty; text-align: left; } .run-t .c-next { grid-area: next; } .run-t .c-act { grid-area: act; }
+  .run-t .run > .c-lane > b { font-size: 16px; }
+  .run-t .run > .c-when, .run-t .run > .c-qty, .run-t .run > .c-who { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-t .run > .c-when > b, .run-t .run > .c-qty > b, .run-t .run > .c-who > b { display: inline; font-size: 13px; }
+  .run-t .c-when .s, .run-t .c-qty .s { display: inline; margin: 0 0 0 4px; font-size: 13px; }
+  .run-t .c-who .s { display: none; }
+  .run-t .c-act .btn { height: 40px; padding: 0 14px; font-size: 14px; }
+  .run-t .run-more > td { padding: 14px 14px 18px; }
 }
 @media (max-width: 780px) {
   .page { padding: 16px 14px 22px; gap: 16px; }
@@ -1100,7 +1140,6 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .job > .panel-b { padding: 13px; }
   .step { flex-wrap: wrap; }
   .step .end { flex: 1 1 100%; padding-left: 39px; }
-  .bigact .btn.big { width: 100%; }
   .steprow { grid-template-columns: 28px 92px minmax(0, 1fr); }
   .steprow .rowbtns { grid-column: 2 / -1; grid-row: 3; }
   .formbar { gap: 8px; padding: 9px; }

@@ -25,10 +25,10 @@ function seats() {
 }
 function sit(id, b) { S.setRole(id); S.setBranch(b); }
 function routes() {
-  const list = ['#/login', '#/home', '#/board', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/billing', '#/billing?f=ledger', '#/billing?f=rule',
+  const list = ['#/login', '#/home', '#/board', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/driver?f=go', '#/driver?f=road', '#/driver?f=done', '#/billing', '#/billing?f=ledger', '#/billing?f=rule',
     '#/billing?f=openq', '#/cw', '#/alloc', '#/new', '#/trip/NOPE', '#/cw/NOPE', '#/alloc/NOPE'];
   S.get().trips.forEach(t => {
-    list.push('#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id);
+    list.push('#/driver?t=' + t.id, '#/driver?f=done&t=' + t.id, '#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id);
     ['route', 'cargo', 'share', 'money', 'talk'].forEach(f => list.push('#/trip/' + t.id + '?f=' + f));
   });
   return list;
@@ -122,6 +122,24 @@ ok('each role gets the way through its own work, with the page on screen marked'
     sit(id, 'ORD');
     assert.strictEqual(P.sidebar(S.role(), S.role().home) + P.bottomNav(S.role(), S.role().home), '', id + ' has one page and no menu');
   });
+});
+
+ok('the driver has a table: a line for each run, one open at a time, and the counts follow the chosen driver', () => {
+  fresh(); sit('driver', 'ORD');
+  const runs = S.visibleTrips('driver'), live = runs.filter(t => t.status !== 'done'), lines = h => (h.match(/<tr class="run[ "]/g) || []).length;
+  let h = P.page('#/driver');
+  assert.ok(live.length > 2); assert.strictEqual(lines(h), live.length);
+  live.forEach(t => assert.ok(h.indexOf('data-trip="' + t.id + '"') > 0 && h.indexOf(t.driver) > 0, t.id));
+  assert.ok(h.indexOf('run-more') < 0 && h.indexOf('class="stops"') < 0, 'nothing is open at first');
+  h = P.page('#/driver?t=' + live[1].id);
+  assert.strictEqual(h.split('class="run-more"').length, 2); assert.strictEqual(h.split('class="stops"').length, 2);
+  assert.strictEqual(lines(P.page('#/driver?f=done')), runs.length - live.length);
+  assert.strictEqual(lines(P.page('#/driver?f=go')) + lines(P.page('#/driver?f=road')), live.length);
+  const who = live[0].driver, his = live.filter(t => t.driver === who);
+  h = P.page('#/driver?d=' + encodeURIComponent(who));
+  assert.strictEqual(lines(h), his.length); assert.ok(h.indexOf('进行中<i>' + his.length + '</i>') > 0, 'the count is his');
+  if (his.length === 1) assert.ok(h.indexOf('run-more') > 0, 'the only run is shown open');
+  assert.ok(P.page('#/driver?d=Nobody').indexOf('进行中<i>' + live.length + '</i>') > 0, 'an unknown name shows everybody');
 });
 
 ok('inbound orders: each company sees its own, and turning one into a booking takes it off the list', () => {
@@ -232,6 +250,33 @@ ok('the rule "按成本分摊" makes the ride fee the rider\'s share of the truc
   assert.ok(/主车费用 × \d+\.\d%/.test(fee.formula) && fee.formula.indexOf('$1,') < 0, 'the formula gives the share, not the truck cost');
   const est = E.shareFee(S.rule(), { pallets: 3, loaded: 20, linehaul: 1450, positions: 3, capacity: 26, miles: 185, addedStops: 0 });
   assert.strictEqual(est.amount, Math.round(1450 * 3 / 23));
+});
+
+ok('the list of bookings for a truck says where each one came from', () => {
+  const show = TS.U.modal; let m = null;
+  TS.U.modal = o => { m = o; };
+  try {
+    [['ags_ops', 'Tracking Sheet'], ['spx_ops', 'SpeedX TMS']].forEach(([id, src]) => {
+      fresh(); sit(id, 'ORD'); TS.V.form = null; P.page('#/new');
+      S.createBooking({ ref: 'X-1', pallets: 2, from: id === 'ags_ops' ? 'WH_AGS_ORD' : 'WH_SPX_ORD', to: 'ST_IND', day: 1 }, { src: 'ai' });
+      TS.A['form-pick-open']();
+      const rows = m.body.split('pickrow').slice(1);
+      assert.ok(rows.length >= 2, 'bookings to pick from');
+      rows.forEach(r => assert.ok(/class="tag src"/.test(r), 'a row without its source'));
+      assert.ok(m.body.indexOf(src) >= 0 && m.body.indexOf('客户消息') >= 0, id + ' sees its sources');
+    });
+  } finally { TS.U.modal = show; TS.V.form = null; }
+});
+
+ok('every fixed label has an English text', () => {
+  ['45-i18n', '46-i18n-en'].forEach(f => require(path.join(__dirname, '..', 'assets', 'js', f + '.js')));
+  const I = TS.I18N, bad = [];
+  (function walk(o, at) {
+    if (typeof o === 'string') { if (I.hasHan(o) && I.hasHan(I.tr(o))) bad.push(at + ' ' + o); return; }
+    if (!o || typeof o !== 'object') return;
+    Object.keys(o).forEach(k => walk(o[k], at + '.' + k));
+  })({ status: TS.STATUS, booking: TS.BK_STATUS, source: TS.BK_SRC, request: TS.REQ_STATUS, pallets: TS.PALLETS, windows: TS.WINDOWS, roles: TS.ROLES, settle: TS.SETTLE, vehicles: TS.VEHICLES, alloc: E.ALLOC }, '');
+  assert.deepStrictEqual(bad, []);
 });
 
 ok('a shared copy never calls a server', () => {

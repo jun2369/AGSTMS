@@ -1,9 +1,9 @@
 /* The pages where work is picked up: the share requests of a station, everybody's to-do list, the dock's jobs
-   (a dock only ever sees the freight that crosses its own floor) and the driver's run (confirmed trips only). */
+   (a dock only ever sees the freight that crosses its own floor) and the driver's runs (confirmed trips only). */
 (function (root) {
   'use strict';
   var TS = root.TS = root.TS || {};
-  var E = TS.E, S = TS.S, U = TS.U, ic = TS.icon, esc = U.esc;
+  var E = TS.E, S = TS.S, U = TS.U, V = TS.V, ic = TS.icon, esc = U.esc;
   var P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
 
   function office(role) { return role.kind === 'ops' || role.kind === 'fin'; }
@@ -164,27 +164,67 @@
   };
 
   /* =================================================================== driver */
-  function run(trip, role) {
-    var tasks = S.tripTasks(trip.id, role.id), ack = tasks.filter(function (t) { return t.type === 'driver_ack' && t.status === 'open'; })[0];
-    var d = S.driverNext(trip), ex = trip.exec, lines = E.cargoOf(trip), big, w = d && d.waiting ? S.seatOf(d.waiting) : null;
-    if (ack) big = U.btn('确认行程', 'driver-ack', { task: ack.id }, 'primary big', 'check');
-    else if (!d) big = '<span class="tag ok">' + ic('okc') + '全部送达</span>';
-    else if (w) big = '<span class="waitline">' + ic('clock') + '等 ' + w.label + (d.stop.kind === 'pickup' ? ' 装车' : ' 收货') + '</span>' + U.btn('提醒', 'nudge', { task: d.waiting.id }, 'small', 'bell');
-    else big = U.btn(d.label, 'driver-step', { trip: trip.id }, 'primary big', d.kind === 'arrive' ? 'pin' : 'check') + '<small>计划 ' + E.dt(d.due) + '</small>';
-    var rest = trip.stops.slice(Math.max(0, ex.i - (ex.phase === 'enroute' ? 1 : 0)));
-    return '<section class="panel job live"><div class="jb-h"><div class="when"><b>' + E.hm(trip.stops[0].arrive) + '</b><small>' + E.dayName(E.tripDay(trip)) + '</small></div><div class="g"><b>' + U.lane(trip) + '</b><small><a href="#/trip/' + trip.id + '">' + trip.id + '</a>' +
-      '<span>' + sum(lines, function (c) { return c.actual != null ? c.actual : c.pallets; }) + ' 板</span><span>' + E.num(E.routeMiles(trip.stops)) + ' mi</span>' + (trip.truckNo ? '<span>' + esc(trip.truckNo) + '</span>' : '') + '</small></div>' + U.status(trip) + '</div>' +
-      '<div class="panel-b"><div class="bigact">' + big + '</div>' + U.stops(trip, { after: P.stopThread(trip) }) +
-      '<div class="a">' + U.navLink(rest, '导航') + (S.can(role.id, 'report', trip) ? U.btn('报告延误', 'delay-open', { trip: trip.id }, 'small', 'clock') + U.btn('报告异常', 'exc-report-open', { trip: trip.id }, 'small', 'alert') : '') +
-      U.btn('DO 派车单', 'do-open', { trip: trip.id }, 'small', 'file') + '</div></div></section>';
+  /* The runs as a table, one truck to a line: when it loads, where it goes, who drives, how it stands, what comes next
+     and the button for it. A line opens to its stops with the comments, the navigation and the papers.
+     In the address: ?f= which runs, ?d= whose, ?t= the open one (0: closed by hand). */
+  var RUNS = [
+    ['', '进行中', function (t) { return t.status !== 'done'; }],
+    ['go', '待出发', function (t) { return t.status === 'confirmed' || t.status === 'loading'; }],
+    ['road', '运输中', function (t) { return t.status === 'transit'; }],
+    ['done', '已完成', function (t) { return t.status === 'done'; }]
+  ];
+  var LEFT = { pickup: '已发车', via: '已离开', drop: '已卸完' };
+  function runHash(o) {
+    var q = { f: V.q.f, d: V.q.d, t: '' };                             // another filter closes the open line
+    Object.keys(o).forEach(function (k) { q[k] = o[k]; });
+    var s = ['f', 'd', 't'].filter(function (k) { return q[k]; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+    return '#/driver' + (s ? '?' + s : '');
+  }
+  function runNext(trip, role) {
+    var ack = S.tripTasks(trip.id, role.id).filter(function (t) { return t.type === 'driver_ack' && t.status === 'open'; })[0], d = S.driverNext(trip);
+    if (ack) return { text: '确认行程', small: '截止 ' + E.dt(ack.due), btn: U.btn('确认', 'driver-ack', { task: ack.id }, 'small primary', 'check') };
+    if (!d) return { text: '全部送达' };
+    if (d.waiting) return { text: d.stop.kind === 'pickup' ? '等仓库装车' : '等仓库收货', small: S.seatOf(d.waiting).label, wait: true, btn: U.btn('提醒', 'nudge', { task: d.waiting.id }, 'small', 'bell') };
+    return { text: d.label, small: '计划 ' + E.dt(d.due), btn: U.btn(d.kind === 'arrive' ? '已到达' : LEFT[d.stop.kind], 'driver-step', { trip: trip.id }, 'small primary', d.kind === 'arrive' ? 'pin' : 'check') };
+  }
+  function runRow(trip, role, open) {
+    var n = runNext(trip, role), late = trip.delayMin && trip.status === 'transit';
+    var said = trip.stops.reduce(function (k, s) {                      // what is still being discussed at the stops
+      return S.comments(trip.id, 'stop:' + s.loc + ':' + s.kind, role.id).reduce(function (m, c) { return c.resolved ? m : m + 1 + c.replies.length; }, k);
+    }, 0);
+    return '<tr class="run' + (open ? ' on' : '') + '" data-act="run-open" data-trip="' + trip.id + '">' +
+      '<td class="c-when"><b>' + E.hm(trip.stops[0].arrive) + '</b><div class="s">' + E.dayName(E.tripDay(trip)) + '</div></td>' +
+      '<td class="c-lane"><b>' + U.lane(trip) + '</b><div class="s">' + trip.id + (said ? '<span class="said">' + ic('msg') + said + '</span>' : '') + '</div></td>' +
+      '<td class="c-who"><b>' + esc(trip.driver || '—') + '</b><div class="s">' + esc(trip.truckNo || '') + '</div></td>' +
+      '<td class="c-qty"><b>' + sum(E.cargoOf(trip), function (c) { return c.actual != null ? c.actual : c.pallets; }) + '</b><small class="s">板</small></td>' +
+      '<td class="c-st">' + U.status(trip) + (late ? '<div class="s late">晚 ' + trip.delayMin + ' 分钟</div>' : S.openExceptions(trip).length ? '<div class="s late">有异常</div>' : '') + '</td>' +
+      '<td class="c-next' + (n.wait ? ' wait' : '') + '"><b>' + esc(n.text) + '</b>' + (n.small ? '<div class="s">' + n.small + '</div>' : '') + '</td>' +
+      '<td class="c-act">' + (n.btn || '') + '</td>' +
+      '<td class="c-x"><button type="button" class="hbtn x" data-act="run-open" data-trip="' + trip.id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="停靠站和留言">' + ic('down') + '</button></td></tr>';
+  }
+  function runMore(trip, role) {
+    var ex = trip.exec || { i: 0 }, rest = trip.stops.slice(Math.max(0, ex.i - (ex.phase === 'enroute' ? 1 : 0)));
+    return '<tr class="run-more"><td colspan="8">' + U.stops(trip, { after: P.stopThread(trip) }) + '<div class="a">' + (trip.status === 'done' ? '' : U.navLink(rest, '导航')) +
+      (S.can(role.id, 'report', trip) ? U.btn('报告延误', 'delay-open', { trip: trip.id }, 'small', 'clock') + U.btn('报告异常', 'exc-report-open', { trip: trip.id }, 'small', 'alert') : '') +
+      U.btn('DO 派车单', 'do-open', { trip: trip.id }, 'small', 'file') + U.btn('打开车次', 'go', { to: '#/trip/' + trip.id }, 'small', 'right') + '</div></td></tr>';
   }
   P.driver = function () {
-    var role = S.role();
+    var role = S.role(), q = V.q, who = q.d || '';
     if (role.kind !== 'driver') return '<div class="page">' + U.empty('truck', '这是司机的页面', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
-    var trips = S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).sort(function (a, b) { return a.stops[0].arrive - b.stops[0].arrive; });
-    var live = trips.filter(function (t) { return t.status !== 'done'; });
-    return '<div class="page mid">' + head('我的行程') + (live.length ? live.map(function (t) { return run(t, role); }).join('') : quiet('现在没有要跑的行程')) + doneList(trips.filter(function (t) { return t.status === 'done'; })) + '</div>';
+    var all = S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).sort(function (a, b) { return a.stops[0].arrive - b.stops[0].arrive; });
+    var names = all.map(function (t) { return t.driver; }).filter(function (n, i, l) { return n && l.indexOf(n) === i; }).sort();
+    if (names.indexOf(who) < 0) who = '';
+    var his = who ? all.filter(function (t) { return t.driver === who; }) : all, cur = RUNS.filter(function (r) { return r[0] === (q.f || ''); })[0] || RUNS[0], list = his.filter(cur[2]);
+    if (cur[0] === 'done') list.reverse();
+    V.run = q.t || (list.length === 1 ? list[0].id : '');                // the only run is shown open
+    return '<div class="page">' + head('我的行程', '点一行，看停靠站、留言和派车单') + '<div class="toolbar">' +
+      U.seg('run-set', 'f', RUNS.map(function (r) { return [r[0], r[1] + '<i>' + his.filter(r[2]).length + '</i>']; }), cur[0], '状态') + '<span class="sp"></span>' +
+      (names.length > 1 ? '<select data-in="run-set" data-k="d" aria-label="司机">' + U.opts([['', '全部司机']].concat(names.map(function (n) { return [n, n]; })), who) + '</select>' : '') + '</div>' +
+      (list.length ? '<div class="runs"><table class="run-t"><thead><tr><th>装车时间</th><th>路线</th><th>司机 · 拖车</th><th class="r">板数</th><th>状态</th><th>下一步</th><th></th><th></th></tr></thead><tbody>' +
+        list.map(function (t) { return runRow(t, role, t.id === V.run) + (t.id === V.run ? runMore(t, role) : ''); }).join('') + '</tbody></table></div>' : quiet('现在没有要跑的行程')) + '</div>';
   };
+  A['run-set'] = function (el) { var o = {}; o[el.getAttribute('data-k')] = el.tagName === 'SELECT' ? el.value : el.getAttribute('data-v'); TS.app.go(runHash(o)); };
+  A['run-open'] = function (el) { var id = el.getAttribute('data-trip'); TS.app.go(runHash({ t: V.run === id ? '0' : id })); };
   A['driver-ack'] = function (el) {
     var t = S.task(el.getAttribute('data-task'));
     if (!t || t.status !== 'open') { TS.app.render(); return; }

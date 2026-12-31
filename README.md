@@ -121,10 +121,10 @@ tests/                  自动检查
 
 ```
 node tests/run.js           计算规则和流程（52 项）
-node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（11 项）
+node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（14 项）
 node tests/server.test.js   本地服务和 Key 的处理（8 项）
 node tools/i18n-scan.js     有没有漏掉英文的文字
-node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（90 步）；en 是英文，后面加 412 是手机宽度
+node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（92 步）；en 是英文，后面加 412 是手机宽度
 node tests/browser/drag.js . %TEMP%\ts zh  用真实的鼠标和触摸测试装载图
 node tools/build-share.js   重新生成 share/TruckShare-Demo.html
 ```

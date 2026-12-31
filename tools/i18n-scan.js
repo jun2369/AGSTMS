@@ -51,8 +51,8 @@ function seats() {
   return out;
 }
 function routes() {
-  const list = ['#/login', '#/home', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/billing', '#/billing?f=ledger', '#/billing?f=rule', '#/billing?f=openq', '#/cw', '#/alloc', '#/new', '#/trip/NOPE', '#/cw/NOPE', '#/alloc/NOPE'];
-  S.get().trips.forEach((t) => { list.push('#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id); ['route', 'cargo', 'share', 'money', 'talk'].forEach((f) => list.push('#/trip/' + t.id + '?f=' + f)); });
+  const list = ['#/login', '#/home', '#/inbound', '#/plan', '#/plan?f=req', '#/trips', '#/bookings', '#/requests', '#/tasks', '#/warehouse', '#/driver', '#/driver?f=go', '#/driver?f=road', '#/driver?f=done', '#/billing', '#/billing?f=ledger', '#/billing?f=rule', '#/billing?f=openq', '#/cw', '#/alloc', '#/new', '#/trip/NOPE', '#/cw/NOPE', '#/alloc/NOPE'];
+  S.get().trips.forEach((t) => { list.push('#/driver?t=' + t.id, '#/driver?f=done&t=' + t.id, '#/trip/' + t.id, '#/trip/' + t.id + '/apply', '#/edit/' + t.id, '#/cw/' + t.id, '#/alloc/' + t.id); ['route', 'cargo', 'share', 'money', 'talk'].forEach((f) => list.push('#/trip/' + t.id + '?f=' + f)); });
   return list;
 }
 function sweep(tag) {

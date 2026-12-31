@@ -270,7 +270,7 @@
 
     /* the push itself: a bar that stays at the bottom of the window, so it is one click away while the charges are being filled */
     var say = done ? '<span class="okk">' + ic('okc') + 'Completed，不再推送</span>'
-      : miss.length ? '<span class="warn-t">' + ic('alert') + '<b>还差 ' + miss.length + ' 项：</b>' + esc(miss.slice(0, 3).join('、')) + (miss.length > 3 ? ' 等' : '') + '</span>'
+      : miss.length ? '<span class="warn-t">' + ic('alert') + '<b>还差 ' + miss.length + ' 项：</b>' + esc(miss.slice(0, 3).join('、')) + (miss.length > 3 ? '…' : '') + '</span>'
       : '<span class="okk">' + ic('okc') + (cw.status === 'pushed' && !dirty ? '已在 ' + erp + ' 里' : '可以推送') + '</span>';
     var push = '<div class="formbar cwbar"><div class="cw-top">' + U.pill(st.tone, st.label, 'upload') + (cw.consolNo ? '<b class="cw-no">' + esc(cw.consolNo) + '</b>' : '') + (dirty ? '<span class="tag warn">有改动没保存</span>' : '') + '</div>' +
       '<div class="cw-say">' + say + '</div><span class="sp"></span>';
@@ -406,7 +406,7 @@
     if (!saveDraft(id)) { V.cw = null; TS.app.render(); return; }
     var r = S.cwPush(id);
     V.cw = null; TS.app.render();
-    if (!r.ok) { U.toast('还差 ' + r.missing.length + ' 项：' + r.missing.slice(0, 2).join('、') + (r.missing.length > 2 ? ' 等' : '') + '。', { tone: 'warn' }); return; }
+    if (!r.ok) { U.toast('还差 ' + r.missing.length + ' 项：' + r.missing.slice(0, 2).join('、') + (r.missing.length > 2 ? '…' : '') + '。', { tone: 'warn' }); return; }
     U.toast((r.first ? '已在 ' + TS.CFG.erp + ' 开好文件：' : '已更新 ' + TS.CFG.erp + ' 文件：') + 'Consol ' + r.consolNo + (r.shipments.length ? ' · Shipment ' + r.shipments.join('、') : '') + '。');
   };
   A['cw-complete'] = function (el) {

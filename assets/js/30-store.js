@@ -887,7 +887,7 @@
                                          payee: fee.payee, payer: fee.rider, mode: fee.settle, carrier: fee.carrier, issuedAt: at, issuedBy: me().person, notes: (prev && prev.notes) || [] };
     closeTasks(trip, ofType('issue_bill'), at);
     addTask(trip, 'confirm_bill', finSeat(trip, b.payer), '确认账单 ' + b.no + '：' + E.usd(b.amount), at + 24 * 60, {}, at);
-    log(trip, at, 'act', '出账 ' + b.no + '：搭车费用 ' + E.usd(b.amount) + '（' + b.formula + '，' + TS.SETTLE[b.mode].short + '）', 'ops');
+    log(trip, at, 'act', '已出账 ' + b.no + '：搭车费用 ' + E.usd(b.amount) + '（' + b.formula + '，' + TS.SETTLE[b.mode].short + '）', 'ops');
     notify([finSeat(trip, b.payer), opsSeat(trip, b.payer)], trip, coName(b.payee) + ' 出账 ' + b.no + '（' + trip.id + '）：' + E.usd(b.amount) + '，等你确认', at);
     return b;
   });
@@ -896,7 +896,7 @@
     b.status = 'confirmed'; b.confirmedAt = at; b.confirmedBy = me().person;
     closeTasks(trip, ofType('confirm_bill'), at);
     addTask(trip, 'settle_bill', 'ags_fin@', '结算账单 ' + b.no + '：' + E.usd(b.amount), at + 3 * 24 * 60, {}, at);
-    log(trip, at, 'act', '确认账单 ' + b.no + '：' + E.usd(b.amount), 'ops');
+    log(trip, at, 'act', '已确认账单 ' + b.no + '：' + E.usd(b.amount), 'ops');
     notify([finSeat(trip, b.payee), 'ags_fin@'], trip, coName(b.payer) + ' 已确认账单 ' + b.no + '（' + E.usd(b.amount) + '）', at);
   });
   S.settleBill = act(function (tripId) {

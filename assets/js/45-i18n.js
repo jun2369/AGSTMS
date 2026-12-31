@@ -135,13 +135,16 @@
   function sentence(s) { return cut(s, /([。；！？\n])/, clause, function (d) { return d === '\n' ? '\n' : WIDE[d]; }); }
   function whole(s) { return cut(s, /(\s*·\s*)/, sentence, function (d) { return d; }); }
 
+  /* a seat (AGS Ops · ORD) is one name: it is not cut at its dot, so "等 AGS 仓库 · ORD 收货" is looked up as "等{}收货" */
+  var SEAT = /\b((?:AGS|SpeedX) (?:Ops|Warehouse)) · ([A-Z]{3})\b/g, HOLD = '\u2063';
+
   /* one text node or one attribute, Chinese in, English out (Chinese again where the table has nothing) */
   I.tr = function (s) {
     if (!s || !HAN.test(s)) return s;
     var lead = /^\s*/.exec(s)[0], trail = /\s*$/.exec(s)[0];
     var core = s.slice(lead.length, s.length - trail.length), exact = table()[core.replace(/\s+/g, '')];
     if (exact != null) return lead + exact + trail;
-    return lead + tidy(whole(vary(core))).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
+    return lead + tidy(whole(vary(core).replace(SEAT, '$1' + HOLD + '$2')).split(HOLD).join(' · ')).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
   };
   /* for the few places that put text on the page themselves */
   I.t = function (s) { return I.lang === 'en' ? I.tr(s) : s; };

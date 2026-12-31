@@ -902,10 +902,34 @@ body.is-dragging { cursor: grabbing; user-select: none; }
 .step.done .state { background: var(--ok-soft); color: var(--ok); }
 .step.now { border-color: var(--sun); background: var(--sun-soft); }
 .step.now .state { background: var(--sun); color: #3b2600; }
-.bigact { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.bigact small { color: var(--muted); }
-.waitline { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; color: var(--ink-2); }
-.waitline svg.ic { color: var(--sun-deep); }
+/* the driver's runs: one truck, one line, and the open one with its stops below it */
+.runs { background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.run-t { width: 100%; border-collapse: collapse; }
+.run-t th { text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--head); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.run-t th.r, .run-t .c-qty { text-align: right; }
+.run-t th:first-child { padding-left: 18px; }
+.run-t tr + tr > td { border-top: 1px solid var(--line); }
+.run-t .run { cursor: pointer; }
+.run-t .run > td { padding: 12px; vertical-align: middle; font-size: 14.5px; }
+.run-t .run > .c-when { padding-left: 18px; }
+.run-t .run:hover > td { background: var(--head); }
+.run-t .run.on > td { background: var(--blue-soft); }
+.run-t .run > td > b { display: block; }
+.run-t .s { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.run-t .s.late { color: var(--err); font-weight: 700; margin-top: 4px; }
+.run-t .c-when, .run-t .c-act { white-space: nowrap; }
+.run-t .c-when > b, .run-t .c-qty > b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.run-t .c-qty .s { display: none; }
+.run-t .c-next.wait > b { font-weight: 600; color: var(--muted); }
+.run-t .run > .c-act { text-align: right; padding-right: 4px; }
+.run-t .run > .c-x { width: 48px; padding: 0 10px 0 0; text-align: right; }
+.run-t .c-x svg.ic { transition: transform .15s; }
+.run-t .run.on .c-x svg.ic { transform: rotate(180deg); }
+.run-t .said { display: inline-flex; align-items: center; gap: 3px; margin-left: 9px; color: var(--blue-ink); font-weight: 700; vertical-align: -2px; }
+.run-t .said svg.ic { width: 14px; height: 14px; }
+.run-t .run-more > td { padding: 18px 20px 20px; }
+.run-t .run-more .stops { max-width: 780px; }
+.run-t .run-more > td > .a { margin-top: 14px; }
 .lp { font-family: var(--mono); font-size: 11.5px; background: var(--idle); border-radius: 5px; padding: 0 5px; }
 
 /* the DO sample */
@@ -1011,6 +1035,22 @@ body:has(.formbar) #toasts { bottom: 92px; }
   body.has-bnav #toasts { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
   body.has-bnav .formbar { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
   body.has-bnav:has(.formbar) #toasts { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
+  /* a run in three short lines: where, when and who, what next */
+  .run-t, .run-t tbody, .run-t .run-more, .run-t .run-more > td { display: block; }
+  .run-t thead { display: none; }
+  .run-t .run { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto 30px; gap: 6px 12px; align-items: center; padding: 13px 14px; grid-template-areas: "lane lane lane st x" "when qty who who who" "next next next act act"; }
+  .run-t tr + tr { border-top: 1px solid var(--line); }
+  .run-t .run.on { background: var(--blue-soft); }
+  .run-t .run > td { min-width: 0; width: auto; padding: 0 !important; border: 0 !important; background: none !important; }
+  .run-t .c-lane { grid-area: lane; } .run-t .c-st { grid-area: st; } .run-t .c-x { grid-area: x; } .run-t .c-when { grid-area: when; }
+  .run-t .c-who { grid-area: who; } .run-t .c-qty { grid-area: qty; text-align: left; } .run-t .c-next { grid-area: next; } .run-t .c-act { grid-area: act; }
+  .run-t .run > .c-lane > b { font-size: 16px; }
+  .run-t .run > .c-when, .run-t .run > .c-qty, .run-t .run > .c-who { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-t .run > .c-when > b, .run-t .run > .c-qty > b, .run-t .run > .c-who > b { display: inline; font-size: 13px; }
+  .run-t .c-when .s, .run-t .c-qty .s { display: inline; margin: 0 0 0 4px; font-size: 13px; }
+  .run-t .c-who .s { display: none; }
+  .run-t .c-act .btn { height: 40px; padding: 0 14px; font-size: 14px; }
+  .run-t .run-more > td { padding: 14px 14px 18px; }
 }
 @media (max-width: 780px) {
   .page { padding: 16px 14px 22px; gap: 16px; }
@@ -1110,7 +1150,6 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .job > .panel-b { padding: 13px; }
   .step { flex-wrap: wrap; }
   .step .end { flex: 1 1 100%; padding-left: 39px; }
-  .bigact .btn.big { width: 100%; }
   .steprow { grid-template-columns: 28px 92px minmax(0, 1fr); }
   .steprow .rowbtns { grid-column: 2 / -1; grid-row: 3; }
   .formbar { gap: 8px; padding: 9px; }
@@ -1420,7 +1459,7 @@ body:has(.formbar) #toasts { bottom: 92px; }
     canceled:  { label: '已取消', tone: 'gray' }
   };
   /* where a booking came from (Inbound Order → Booking) */
-  TS.BK_SRC = { ai: 'AI 收单', manual: '手工录入', sheet: 'Tracking Sheet', api: 'TMS 接口', trip: '车次录入' };
+  TS.BK_SRC = { ai: '客户消息', manual: '手工录入', sheet: 'Tracking Sheet', api: 'SpeedX TMS', trip: '车次录入' };
 
   TS.BILL_STATUS = {
     none:      { label: '未出账', tone: 'gray' },
@@ -3309,7 +3348,7 @@ TS.CFG.standalone = true;
                                          payee: fee.payee, payer: fee.rider, mode: fee.settle, carrier: fee.carrier, issuedAt: at, issuedBy: me().person, notes: (prev && prev.notes) || [] };
     closeTasks(trip, ofType('issue_bill'), at);
     addTask(trip, 'confirm_bill', finSeat(trip, b.payer), '确认账单 ' + b.no + '：' + E.usd(b.amount), at + 24 * 60, {}, at);
-    log(trip, at, 'act', '出账 ' + b.no + '：搭车费用 ' + E.usd(b.amount) + '（' + b.formula + '，' + TS.SETTLE[b.mode].short + '）', 'ops');
+    log(trip, at, 'act', '已出账 ' + b.no + '：搭车费用 ' + E.usd(b.amount) + '（' + b.formula + '，' + TS.SETTLE[b.mode].short + '）', 'ops');
     notify([finSeat(trip, b.payer), opsSeat(trip, b.payer)], trip, coName(b.payee) + ' 出账 ' + b.no + '（' + trip.id + '）：' + E.usd(b.amount) + '，等你确认', at);
     return b;
   });
@@ -3318,7 +3357,7 @@ TS.CFG.standalone = true;
     b.status = 'confirmed'; b.confirmedAt = at; b.confirmedBy = me().person;
     closeTasks(trip, ofType('confirm_bill'), at);
     addTask(trip, 'settle_bill', 'ags_fin@', '结算账单 ' + b.no + '：' + E.usd(b.amount), at + 3 * 24 * 60, {}, at);
-    log(trip, at, 'act', '确认账单 ' + b.no + '：' + E.usd(b.amount), 'ops');
+    log(trip, at, 'act', '已确认账单 ' + b.no + '：' + E.usd(b.amount), 'ops');
     notify([finSeat(trip, b.payee), 'ags_fin@'], trip, coName(b.payer) + ' 已确认账单 ' + b.no + '（' + E.usd(b.amount) + '）', at);
   });
   S.settleBill = act(function (tripId) {
@@ -3937,13 +3976,16 @@ TS.CFG.standalone = true;
   function sentence(s) { return cut(s, /([。；！？\n])/, clause, function (d) { return d === '\n' ? '\n' : WIDE[d]; }); }
   function whole(s) { return cut(s, /(\s*·\s*)/, sentence, function (d) { return d; }); }
 
+  /* a seat (AGS Ops · ORD) is one name: it is not cut at its dot, so "等 AGS 仓库 · ORD 收货" is looked up as "等{}收货" */
+  var SEAT = /\b((?:AGS|SpeedX) (?:Ops|Warehouse)) · ([A-Z]{3})\b/g, HOLD = '\u2063';
+
   /* one text node or one attribute, Chinese in, English out (Chinese again where the table has nothing) */
   I.tr = function (s) {
     if (!s || !HAN.test(s)) return s;
     var lead = /^\s*/.exec(s)[0], trail = /\s*$/.exec(s)[0];
     var core = s.slice(lead.length, s.length - trail.length), exact = table()[core.replace(/\s+/g, '')];
     if (exact != null) return lead + exact + trail;
-    return lead + tidy(whole(vary(core))).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
+    return lead + tidy(whole(vary(core).replace(SEAT, '$1' + HOLD + '$2')).split(HOLD).join(' · ')).replace(/\s+$/, '').replace(/^(today|tomorrow|tonight|yesterday|next day|in 2 days)\b/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }) + trail;
   };
   /* for the few places that put text on the page themselves */
   I.t = function (s) { return I.lang === 'en' ? I.tr(s) : s; };
@@ -4217,7 +4259,7 @@ TS.CFG.standalone = true;
     "{}申请搭": "{0} asks to ride on",
     "已接受": "Accepted",
     "{}提交": "submitted {0}",
-    "打开车次": "Open trip",
+    "打开车次": "Open the trip",
     "可以，{}直接付{}": "OK, pay {0} straight to {1}",
     "待办": "To-dos",
     "轮到你处理": "Your turn",
@@ -4589,7 +4631,7 @@ TS.CFG.standalone = true;
     "已发车，前往{}，预计{}到达": "Departed for {0}, ETA {1}",
     "司机到达{}，开始卸货": "Driver at {0}, unloading",
     "{}卸货完成，全部送达，车次完成": "{0} unloaded; all delivered, trip done",
-    "出账{}": "Issued bill {0}",
+    "出账{}": "Issue bill {0}",
     "搭车费用{}（{}板{}额外停靠{}，{}）": "Co-load fee {0} ({1} pallets {2} extra stop {3}, {4})",
     "已推送{}开文件": "Pushed to {0} to open the file",
     "账单{}已结算": "Bill {0} settled",
@@ -4938,7 +4980,7 @@ TS.CFG.standalone = true;
     "路上堵车，会晚一点": "Traffic, a bit late",
     "在": "on",
     "（{}的车）上": "({0} truck)",
-    "手工录入": "Typed in",
+    "手工录入": "Added by hand",
     "已到{}": "arrived {0}",
     "车次录入": "From a trip",
     "已结清": "Settled",
@@ -4997,6 +5039,7 @@ TS.CFG.standalone = true;
     "先不取消": "Keep the trip",
     "确认取消车次": "Cancel the trip",
     "选择{}": "Choose {0}",
+    "勾选要放上这趟车的订单": "Tick the bookings to put on this truck",
     "放上这趟车": "Put on this truck",
     "这趟车现在不能发布": "This trip cannot be published now",
     "例如固定班次，{}准时发车": "e.g. regular run, leaves at {0} sharp",
@@ -5249,7 +5292,6 @@ TS.CFG.standalone = true;
     "全部标为已读": "Mark all as read",
     "你做过的操作会清掉，回到最初的数据": "Everything you did is cleared and the original data comes back",
     "只影响这个浏览器": "Only this browser is affected",
-    "正在打开演示…": "Opening the demo…",
     "{}卡车共享运营系统演示": "{0} demo",
     "粘贴客户消息": "Paste a customer message",
     "正在读取…": "Reading…",
@@ -5446,7 +5488,7 @@ TS.CFG.standalone = true;
     "去审批": "Go to approval",
     "连不上本地服务端": "Cannot reach the local server",
     "{}没有给出结果": "{0} gave no result",
-    "这一次改用本地规则解析": "Built-in rules were used this time",
+    "这一次改用本地规则解析": "The built-in rules read it this time",
     "{}的回答无法使用，这一次改用本地规则解析": "The answer from {0} could not be used, so built-in rules were used this time",
     "连不上本地服务端，这一次改用本地规则解析": "Cannot reach the local server, so built-in rules were used this time",
     "已装满": "Full",
@@ -5536,7 +5578,7 @@ TS.CFG.standalone = true;
     "未选部门": "no department chosen",
     "这趟车还没填卡车成本": "No truck cost filled in for this trip yet",
     "这趟车还没有搭车费用": "No co-load fee for this trip yet",
-    "这行货的百分比": "Percentage of this line",
+    "这行货的百分比": "Share of this line in percent",
     "合计{}，要等于{}": "Total {0}; it has to be {1}",
     "已保存，记得重新推送": "Saved; remember to push again",
     "已保存，还没有推送": "Saved, not pushed yet",
@@ -5614,12 +5656,84 @@ TS.CFG.standalone = true;
     "选待配车的订单": "Pick bookings to plan",
     "选待配车的订单（{}）": "Pick bookings to plan ({0})",
     "待配车的订单": "Bookings to plan",
-    "来自{}，还没有上车": "From {0}, not on a truck yet",
-    "勾选后放到这趟车上": "Tick the ones for this truck",
     "看{}看到的页面": "See what {0} sees",
     "切回{}": "Back to {0}",
     "{}会收到通知，登录同一个系统就能打开这趟车": "{0} gets a notification and opens this trip in the same system",
-    "对方看不到你的客户、报价和成本": "They do not see your customers, prices or costs"
+    "对方看不到你的客户、报价和成本": "They do not see your customers, prices or costs",
+    "停靠站和留言": "Stops and comments",
+    "点一行，看停靠站、留言和派车单": "Click a line for its stops, comments and delivery order",
+    "待出发": "To depart",
+    "全部司机": "All drivers",
+    "装车时间": "Loads at",
+    "拖车": "Trailer",
+    "已到达": "Arrived",
+    "已发车": "Departed",
+    "已离开": "Departed",
+    "已卸完": "Unloaded",
+    "确认": "Confirm",
+    "全部送达": "All delivered",
+    "等仓库装车": "Waiting for the warehouse to load",
+    "等仓库收货": "Waiting for the warehouse to unload",
+    "等{}确认账单{}": "Waiting for {0} to confirm bill {1}",
+    "等{}核对费用并出账（搭车{}板）": "Waiting for {0} to check the fee and issue the bill ({1} pallets co-loaded)",
+    "等{}标记已结算": "Waiting for {0} to mark it as settled",
+    "由{}审批": "{0} decides",
+    "等{}修改": "Waiting for {0} to revise it",
+    "等{}处理": "Waiting for {0} to handle it",
+    "例如已放中转区，等下一趟车": "e.g. in the transfer area, waiting for the next truck",
+    "货从{}、客户消息或手工录入进来，在{}转成订单": "Orders come in from the {0}, customer messages or manual entry, through {1}",
+    "勾选要放上这趟车的": "Tick the ones for this truck",
+    "客户消息": "Customer message",
+    "方板": "Square",
+    "欧标板": "Euro",
+    "超规板": "Oversize",
+    "欧标": "Euro",
+    "超规": "Oversize",
+    "已申请": "Requested",
+    "等对方": "waiting for a reply",
+    "审批搭车申请": "Approve co-load request",
+    "{}已取消": "{0} canceled",
+    "新增送货点{}": "drop added at {0}",
+    "{}要求修改{}的搭车申请": "{0} asked for changes to the co-load request on {1}",
+    "{}确认已收货": "{0} confirmed the freight was received",
+    "离开{}，前往{}": "Left {0}, heading to {1}",
+    "{}（{}）{}你": "{0} ({1}) mentioned you",
+    "{}送{}的{}板": "{0} {2} pallets to {1}",
+    "提醒{}（{}）": "Reminded {0} ({1})",
+    "搭车费用{}": "Co-load fee {0}",
+    "已更新{}文件": "Updated the file in {0}",
+    "叠{}": "{0}",
+    "已处理完": "Nothing left to do",
+    "已提醒{}次": "Reminded {0} times",
+    "几板货": "How many pallets",
+    "目的地": "Destination",
+    "模型": "Model",
+    "修改后重新提交": "Resubmitted after changes",
+    "可加送货": "extra delivery OK",
+    "发给{}": "To {0}",
+    "发给{}（你）": "To {0} (you)",
+    "发给{}、{}": "To {0}, {1}",
+    "发给{}、{}（你）": "To {0}, {1} (you)",
+    "发给{}、{}、{}": "To {0}, {1}, {2}",
+    "发给{}、{}、{}（你）": "To {0}, {1}, {2} (you)",
+    "新车次": "New trip",
+    "途经{}": "{0}",
+    "每板每英里": "Per pallet-mile",
+    "车上没有{}的订单": "No {0} bookings on this truck",
+    "{}的百分比": "Share of {0} in percent",
+    "{}已标记{}": "{0} is marked {1}",
+    "已申请{}，等{}审批": "Requested {0}; waiting for {1} to approve",
+    "{}要求修改": "{0} asked for changes",
+    "搭{}的{}": "On {0} truck {1}",
+    "订单{}已取消": "Booking {0} canceled",
+    "订单{}已更新": "Booking {0} updated",
+    "主车费用{}板位": "Truck cost {0} positions",
+    "主车费用{}板位+额外停靠{}": "Truck cost {0} positions + extra stop {1}",
+    "主车费用{}板（按成本分摊）+额外停靠{}": "Truck cost {0} pallets (by cost allocation) + extra stop {1}",
+    "到{}卸货时，靠车尾的「{}」会挡住「{}」": "When unloading at {0}, {1} near the doors blocks {2}",
+    "到{}卸货时，靠车尾的「{}送{}的{}板」会挡住「{}」": "When unloading at {0}, {1}'s {3} pallets for {2} near the doors block {4}",
+    "到{}卸货时，靠车尾的「{}」会挡住「{}送{}的{}板」": "When unloading at {0}, {1} near the doors blocks {2}'s {4} pallets for {3}",
+    "已确认账单{}": "Bill {0} confirmed"
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -7576,10 +7690,10 @@ TS.CFG.standalone = true;
     var role = S.role(), f = V.form;
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
     U.modal({ title: '待配车的订单', icon: 'inbox', wide: true,
-      body: pool.length ? '<p class="lead">来自 ① Inbound Order，还没有上车。勾选后放到这趟车上。</p><div class="rows">' +
+      body: pool.length ? '<p class="lead">' + (role.co === 'AGS' ? '货从 Tracking Sheet、客户消息或手工录入进来，在 ① Inbound Order 转成订单。勾选要放上这趟车的。' : '货从 SpeedX TMS、客户消息或手工录入进来，在 ① Inbound Order 转成订单。勾选要放上这趟车的。') + '</p><div class="rows">' +
         pool.map(function (x) {
           var b = x.b, c = S.bookingCargo(b);
-          return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small><span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
+          return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small>' + P.srcTag(b) + '<span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
             (c.to !== b.to ? '<span>这一段到 ' + TS.LOCS[c.to].code + '</span>' : '') + '<span>' + (c.readyAt != null ? E.dt(c.readyAt) : U.readyText(b)) + '</span></small></div></label>';
         }).join('') + '</div>' : '<p class="quietline">' + ic('okc') + '没有等着配车的订单</p>',
       foot: U.btn('取消', 'layer-close') + (pool.length ? U.btn('放上这趟车', 'form-pick', {}, 'primary', 'check') : '') });
@@ -7778,11 +7892,11 @@ TS.CFG.standalone = true;
 </script>
 <script>
 /* The pages where work is picked up: the share requests of a station, everybody's to-do list, the dock's jobs
-   (a dock only ever sees the freight that crosses its own floor) and the driver's run (confirmed trips only). */
+   (a dock only ever sees the freight that crosses its own floor) and the driver's runs (confirmed trips only). */
 (function (root) {
   'use strict';
   var TS = root.TS = root.TS || {};
-  var E = TS.E, S = TS.S, U = TS.U, ic = TS.icon, esc = U.esc;
+  var E = TS.E, S = TS.S, U = TS.U, V = TS.V, ic = TS.icon, esc = U.esc;
   var P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
 
   function office(role) { return role.kind === 'ops' || role.kind === 'fin'; }
@@ -7943,27 +8057,67 @@ TS.CFG.standalone = true;
   };
 
   /* =================================================================== driver */
-  function run(trip, role) {
-    var tasks = S.tripTasks(trip.id, role.id), ack = tasks.filter(function (t) { return t.type === 'driver_ack' && t.status === 'open'; })[0];
-    var d = S.driverNext(trip), ex = trip.exec, lines = E.cargoOf(trip), big, w = d && d.waiting ? S.seatOf(d.waiting) : null;
-    if (ack) big = U.btn('确认行程', 'driver-ack', { task: ack.id }, 'primary big', 'check');
-    else if (!d) big = '<span class="tag ok">' + ic('okc') + '全部送达</span>';
-    else if (w) big = '<span class="waitline">' + ic('clock') + '等 ' + w.label + (d.stop.kind === 'pickup' ? ' 装车' : ' 收货') + '</span>' + U.btn('提醒', 'nudge', { task: d.waiting.id }, 'small', 'bell');
-    else big = U.btn(d.label, 'driver-step', { trip: trip.id }, 'primary big', d.kind === 'arrive' ? 'pin' : 'check') + '<small>计划 ' + E.dt(d.due) + '</small>';
-    var rest = trip.stops.slice(Math.max(0, ex.i - (ex.phase === 'enroute' ? 1 : 0)));
-    return '<section class="panel job live"><div class="jb-h"><div class="when"><b>' + E.hm(trip.stops[0].arrive) + '</b><small>' + E.dayName(E.tripDay(trip)) + '</small></div><div class="g"><b>' + U.lane(trip) + '</b><small><a href="#/trip/' + trip.id + '">' + trip.id + '</a>' +
-      '<span>' + sum(lines, function (c) { return c.actual != null ? c.actual : c.pallets; }) + ' 板</span><span>' + E.num(E.routeMiles(trip.stops)) + ' mi</span>' + (trip.truckNo ? '<span>' + esc(trip.truckNo) + '</span>' : '') + '</small></div>' + U.status(trip) + '</div>' +
-      '<div class="panel-b"><div class="bigact">' + big + '</div>' + U.stops(trip, { after: P.stopThread(trip) }) +
-      '<div class="a">' + U.navLink(rest, '导航') + (S.can(role.id, 'report', trip) ? U.btn('报告延误', 'delay-open', { trip: trip.id }, 'small', 'clock') + U.btn('报告异常', 'exc-report-open', { trip: trip.id }, 'small', 'alert') : '') +
-      U.btn('DO 派车单', 'do-open', { trip: trip.id }, 'small', 'file') + '</div></div></section>';
+  /* The runs as a table, one truck to a line: when it loads, where it goes, who drives, how it stands, what comes next
+     and the button for it. A line opens to its stops with the comments, the navigation and the papers.
+     In the address: ?f= which runs, ?d= whose, ?t= the open one (0: closed by hand). */
+  var RUNS = [
+    ['', '进行中', function (t) { return t.status !== 'done'; }],
+    ['go', '待出发', function (t) { return t.status === 'confirmed' || t.status === 'loading'; }],
+    ['road', '运输中', function (t) { return t.status === 'transit'; }],
+    ['done', '已完成', function (t) { return t.status === 'done'; }]
+  ];
+  var LEFT = { pickup: '已发车', via: '已离开', drop: '已卸完' };
+  function runHash(o) {
+    var q = { f: V.q.f, d: V.q.d, t: '' };                             // another filter closes the open line
+    Object.keys(o).forEach(function (k) { q[k] = o[k]; });
+    var s = ['f', 'd', 't'].filter(function (k) { return q[k]; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+    return '#/driver' + (s ? '?' + s : '');
+  }
+  function runNext(trip, role) {
+    var ack = S.tripTasks(trip.id, role.id).filter(function (t) { return t.type === 'driver_ack' && t.status === 'open'; })[0], d = S.driverNext(trip);
+    if (ack) return { text: '确认行程', small: '截止 ' + E.dt(ack.due), btn: U.btn('确认', 'driver-ack', { task: ack.id }, 'small primary', 'check') };
+    if (!d) return { text: '全部送达' };
+    if (d.waiting) return { text: d.stop.kind === 'pickup' ? '等仓库装车' : '等仓库收货', small: S.seatOf(d.waiting).label, wait: true, btn: U.btn('提醒', 'nudge', { task: d.waiting.id }, 'small', 'bell') };
+    return { text: d.label, small: '计划 ' + E.dt(d.due), btn: U.btn(d.kind === 'arrive' ? '已到达' : LEFT[d.stop.kind], 'driver-step', { trip: trip.id }, 'small primary', d.kind === 'arrive' ? 'pin' : 'check') };
+  }
+  function runRow(trip, role, open) {
+    var n = runNext(trip, role), late = trip.delayMin && trip.status === 'transit';
+    var said = trip.stops.reduce(function (k, s) {                      // what is still being discussed at the stops
+      return S.comments(trip.id, 'stop:' + s.loc + ':' + s.kind, role.id).reduce(function (m, c) { return c.resolved ? m : m + 1 + c.replies.length; }, k);
+    }, 0);
+    return '<tr class="run' + (open ? ' on' : '') + '" data-act="run-open" data-trip="' + trip.id + '">' +
+      '<td class="c-when"><b>' + E.hm(trip.stops[0].arrive) + '</b><div class="s">' + E.dayName(E.tripDay(trip)) + '</div></td>' +
+      '<td class="c-lane"><b>' + U.lane(trip) + '</b><div class="s">' + trip.id + (said ? '<span class="said">' + ic('msg') + said + '</span>' : '') + '</div></td>' +
+      '<td class="c-who"><b>' + esc(trip.driver || '—') + '</b><div class="s">' + esc(trip.truckNo || '') + '</div></td>' +
+      '<td class="c-qty"><b>' + sum(E.cargoOf(trip), function (c) { return c.actual != null ? c.actual : c.pallets; }) + '</b><small class="s">板</small></td>' +
+      '<td class="c-st">' + U.status(trip) + (late ? '<div class="s late">晚 ' + trip.delayMin + ' 分钟</div>' : S.openExceptions(trip).length ? '<div class="s late">有异常</div>' : '') + '</td>' +
+      '<td class="c-next' + (n.wait ? ' wait' : '') + '"><b>' + esc(n.text) + '</b>' + (n.small ? '<div class="s">' + n.small + '</div>' : '') + '</td>' +
+      '<td class="c-act">' + (n.btn || '') + '</td>' +
+      '<td class="c-x"><button type="button" class="hbtn x" data-act="run-open" data-trip="' + trip.id + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="停靠站和留言">' + ic('down') + '</button></td></tr>';
+  }
+  function runMore(trip, role) {
+    var ex = trip.exec || { i: 0 }, rest = trip.stops.slice(Math.max(0, ex.i - (ex.phase === 'enroute' ? 1 : 0)));
+    return '<tr class="run-more"><td colspan="8">' + U.stops(trip, { after: P.stopThread(trip) }) + '<div class="a">' + (trip.status === 'done' ? '' : U.navLink(rest, '导航')) +
+      (S.can(role.id, 'report', trip) ? U.btn('报告延误', 'delay-open', { trip: trip.id }, 'small', 'clock') + U.btn('报告异常', 'exc-report-open', { trip: trip.id }, 'small', 'alert') : '') +
+      U.btn('DO 派车单', 'do-open', { trip: trip.id }, 'small', 'file') + U.btn('打开车次', 'go', { to: '#/trip/' + trip.id }, 'small', 'right') + '</div></td></tr>';
   }
   P.driver = function () {
-    var role = S.role();
+    var role = S.role(), q = V.q, who = q.d || '';
     if (role.kind !== 'driver') return '<div class="page">' + U.empty('truck', '这是司机的页面', '', U.btn('返回', 'go', { to: role.home }, 'primary')) + '</div>';
-    var trips = S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).sort(function (a, b) { return a.stops[0].arrive - b.stops[0].arrive; });
-    var live = trips.filter(function (t) { return t.status !== 'done'; });
-    return '<div class="page mid">' + head('我的行程') + (live.length ? live.map(function (t) { return run(t, role); }).join('') : quiet('现在没有要跑的行程')) + doneList(trips.filter(function (t) { return t.status === 'done'; })) + '</div>';
+    var all = S.visibleTrips(role.id).filter(function (t) { return t.status !== 'canceled'; }).sort(function (a, b) { return a.stops[0].arrive - b.stops[0].arrive; });
+    var names = all.map(function (t) { return t.driver; }).filter(function (n, i, l) { return n && l.indexOf(n) === i; }).sort();
+    if (names.indexOf(who) < 0) who = '';
+    var his = who ? all.filter(function (t) { return t.driver === who; }) : all, cur = RUNS.filter(function (r) { return r[0] === (q.f || ''); })[0] || RUNS[0], list = his.filter(cur[2]);
+    if (cur[0] === 'done') list.reverse();
+    V.run = q.t || (list.length === 1 ? list[0].id : '');                // the only run is shown open
+    return '<div class="page">' + head('我的行程', '点一行，看停靠站、留言和派车单') + '<div class="toolbar">' +
+      U.seg('run-set', 'f', RUNS.map(function (r) { return [r[0], r[1] + '<i>' + his.filter(r[2]).length + '</i>']; }), cur[0], '状态') + '<span class="sp"></span>' +
+      (names.length > 1 ? '<select data-in="run-set" data-k="d" aria-label="司机">' + U.opts([['', '全部司机']].concat(names.map(function (n) { return [n, n]; })), who) + '</select>' : '') + '</div>' +
+      (list.length ? '<div class="runs"><table class="run-t"><thead><tr><th>装车时间</th><th>路线</th><th>司机 · 拖车</th><th class="r">板数</th><th>状态</th><th>下一步</th><th></th><th></th></tr></thead><tbody>' +
+        list.map(function (t) { return runRow(t, role, t.id === V.run) + (t.id === V.run ? runMore(t, role) : ''); }).join('') + '</tbody></table></div>' : quiet('现在没有要跑的行程')) + '</div>';
   };
+  A['run-set'] = function (el) { var o = {}; o[el.getAttribute('data-k')] = el.tagName === 'SELECT' ? el.value : el.getAttribute('data-v'); TS.app.go(runHash(o)); };
+  A['run-open'] = function (el) { var id = el.getAttribute('data-trip'); TS.app.go(runHash({ t: V.run === id ? '0' : id })); };
   A['driver-ack'] = function (el) {
     var t = S.task(el.getAttribute('data-task'));
     if (!t || t.status !== 'open') { TS.app.render(); return; }
@@ -8290,7 +8444,7 @@ TS.CFG.standalone = true;
 
     /* the push itself: a bar that stays at the bottom of the window, so it is one click away while the charges are being filled */
     var say = done ? '<span class="okk">' + ic('okc') + 'Completed，不再推送</span>'
-      : miss.length ? '<span class="warn-t">' + ic('alert') + '<b>还差 ' + miss.length + ' 项：</b>' + esc(miss.slice(0, 3).join('、')) + (miss.length > 3 ? ' 等' : '') + '</span>'
+      : miss.length ? '<span class="warn-t">' + ic('alert') + '<b>还差 ' + miss.length + ' 项：</b>' + esc(miss.slice(0, 3).join('、')) + (miss.length > 3 ? '…' : '') + '</span>'
       : '<span class="okk">' + ic('okc') + (cw.status === 'pushed' && !dirty ? '已在 ' + erp + ' 里' : '可以推送') + '</span>';
     var push = '<div class="formbar cwbar"><div class="cw-top">' + U.pill(st.tone, st.label, 'upload') + (cw.consolNo ? '<b class="cw-no">' + esc(cw.consolNo) + '</b>' : '') + (dirty ? '<span class="tag warn">有改动没保存</span>' : '') + '</div>' +
       '<div class="cw-say">' + say + '</div><span class="sp"></span>';
@@ -8426,7 +8580,7 @@ TS.CFG.standalone = true;
     if (!saveDraft(id)) { V.cw = null; TS.app.render(); return; }
     var r = S.cwPush(id);
     V.cw = null; TS.app.render();
-    if (!r.ok) { U.toast('还差 ' + r.missing.length + ' 项：' + r.missing.slice(0, 2).join('、') + (r.missing.length > 2 ? ' 等' : '') + '。', { tone: 'warn' }); return; }
+    if (!r.ok) { U.toast('还差 ' + r.missing.length + ' 项：' + r.missing.slice(0, 2).join('、') + (r.missing.length > 2 ? '…' : '') + '。', { tone: 'warn' }); return; }
     U.toast((r.first ? '已在 ' + TS.CFG.erp + ' 开好文件：' : '已更新 ' + TS.CFG.erp + ' 文件：') + 'Consol ' + r.consolNo + (r.shipments.length ? ' · Shipment ' + r.shipments.join('、') : '') + '。');
   };
   A['cw-complete'] = function (el) {
@@ -8448,9 +8602,10 @@ TS.CFG.standalone = true;
   var E = TS.E, S = TS.S, U = TS.U, V = TS.V, ic = TS.icon, esc = U.esc;
   var P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
 
-  var SRC_ICON = { ai: 'spark', manual: 'edit', sheet: 'table', api: 'link', trip: 'truck' };
+  var SRC_ICON = { ai: 'msg', manual: 'edit', sheet: 'table', api: 'link', trip: 'truck' };
   function bkPill(st) { var s = TS.BK_STATUS[st.status]; return U.pill(s.tone, s.label); }
   function srcTag(b) { return '<span class="tag src">' + ic(SRC_ICON[b.src] || 'edit') + (TS.BK_SRC[b.src] || b.src) + '</span>'; }
+  P.srcTag = srcTag;
   function weightOf(b) { return b.weight != null ? E.num(b.weight) + ' lbs' : '约 ' + E.num(b.pallets * TS.RULES.defaultLbs) + ' lbs'; }
   /* who gives a booking its next truck: the office at the station where its next leg starts */
   function planner(role, b, st) { return role.kind === 'ops' && role.co === b.co && !!st.next && role.branch === TS.hubOf(st.next.from); }

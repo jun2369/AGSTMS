@@ -191,7 +191,7 @@
     canceled:  { label: '已取消', tone: 'gray' }
   };
   /* where a booking came from (Inbound Order → Booking) */
-  TS.BK_SRC = { ai: 'AI 收单', manual: '手工录入', sheet: 'Tracking Sheet', api: 'TMS 接口', trip: '车次录入' };
+  TS.BK_SRC = { ai: '客户消息', manual: '手工录入', sheet: 'Tracking Sheet', api: 'SpeedX TMS', trip: '车次录入' };
 
   TS.BILL_STATUS = {
     none:      { label: '未出账', tone: 'gray' },

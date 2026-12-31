@@ -7,9 +7,10 @@
   var E = TS.E, S = TS.S, U = TS.U, V = TS.V, ic = TS.icon, esc = U.esc;
   var P = TS.P = TS.P || {}, A = TS.A = TS.A || {};
 
-  var SRC_ICON = { ai: 'spark', manual: 'edit', sheet: 'table', api: 'link', trip: 'truck' };
+  var SRC_ICON = { ai: 'msg', manual: 'edit', sheet: 'table', api: 'link', trip: 'truck' };
   function bkPill(st) { var s = TS.BK_STATUS[st.status]; return U.pill(s.tone, s.label); }
   function srcTag(b) { return '<span class="tag src">' + ic(SRC_ICON[b.src] || 'edit') + (TS.BK_SRC[b.src] || b.src) + '</span>'; }
+  P.srcTag = srcTag;
   function weightOf(b) { return b.weight != null ? E.num(b.weight) + ' lbs' : '约 ' + E.num(b.pallets * TS.RULES.defaultLbs) + ' lbs'; }
   /* who gives a booking its next truck: the office at the station where its next leg starts */
   function planner(role, b, st) { return role.kind === 'ops' && role.co === b.co && !!st.next && role.branch === TS.hubOf(st.next.from); }

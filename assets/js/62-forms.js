@@ -236,10 +236,10 @@
     var role = S.role(), f = V.form;
     var pool = P.todoBookings(role).filter(function (x) { return !x.st.req && !f.cargo.some(function (c) { return c.booking === x.b.id; }); });
     U.modal({ title: '待配车的订单', icon: 'inbox', wide: true,
-      body: pool.length ? '<p class="lead">来自 ① Inbound Order，还没有上车。勾选后放到这趟车上。</p><div class="rows">' +
+      body: pool.length ? '<p class="lead">' + (role.co === 'AGS' ? '货从 Tracking Sheet、客户消息或手工录入进来，在 ① Inbound Order 转成订单。勾选要放上这趟车的。' : '货从 SpeedX TMS、客户消息或手工录入进来，在 ① Inbound Order 转成订单。勾选要放上这趟车的。') + '</p><div class="rows">' +
         pool.map(function (x) {
           var b = x.b, c = S.bookingCargo(b);
-          return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small><span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
+          return '<label class="row pickrow"><input type="checkbox" class="f-pick" value="' + b.id + '"><span class="qty ' + TS.CO[b.co].cls + '"><b>' + b.pallets + '</b>板</span><div class="g"><b>' + TS.LOCS[b.from].code + ' → ' + TS.LOCS[b.to].code + '</b><small>' + P.srcTag(b) + '<span>' + b.id + '</span>' + (b.ref ? '<span>' + esc(b.ref) + '</span>' : '') +
             (c.to !== b.to ? '<span>这一段到 ' + TS.LOCS[c.to].code + '</span>' : '') + '<span>' + (c.readyAt != null ? E.dt(c.readyAt) : U.readyText(b)) + '</span></small></div></label>';
         }).join('') + '</div>' : '<p class="quietline">' + ic('okc') + '没有等着配车的订单</p>',
       foot: U.btn('取消', 'layer-close') + (pool.length ? U.btn('放上这趟车', 'form-pick', {}, 'primary', 'check') : '') });

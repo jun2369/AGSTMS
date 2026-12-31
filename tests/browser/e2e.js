@@ -1,6 +1,6 @@
-/* Clicks through the whole demo in a real browser (Edge): 90 steps, from the sign-in page to the settled bill.
+/* Clicks through the whole demo in a real browser (Edge): 92 steps, from the sign-in page to the settled bill.
      node tests/browser/e2e.js <project folder | html file> <zh | en> [width]
-   In English it also counts texts that are still Chinese. Nothing is written into the project. */
+   In English it also lists texts that are still Chinese. Nothing is written into the project. */
 'use strict';
 const { spawn } = require('node:child_process'); const { pathToFileURL } = require('node:url'); const path = require('node:path'), fs = require('node:fs'), http = require('node:http');
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
@@ -43,8 +43,9 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   if (res.exceptionDetails) { console.log('STORY CRASHED', res.exceptionDetails.exception && res.exceptionDetails.exception.description); process.exit(1); }
   const v = res.result.value;
   again.forEach(([name, good]) => { v.log.push((good ? 'ok   ' : 'FAIL ') + name); if (!good) v.fails.push(name); });
-  if (v.fails.length) process.exitCode = 1;
+  if (v.fails.length || Object.keys(v.left).length) process.exitCode = 1;
   console.log('== ' + lang + ' ' + W + ': ' + v.log.filter((l) => /^ok/.test(l)).length + ' steps ok, ' + v.fails.length + ' failed, ' + Object.keys(v.left).length + ' texts still Chinese, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
+  Object.keys(v.left).slice(0, 20).forEach((t) => console.log('  CHINESE ' + JSON.stringify(t) + '  @ ' + v.left[t]));
   if (v.fails.length) console.log(v.fails.map((x) => '  FAIL ' + x).join('\n')); if (events.length) console.log('  EVENTS\n  ' + [...new Set(events)].slice(0, 12).join('\n  '));
   process.exit(process.exitCode || 0);
 })().catch((e) => { console.log('FAILED', e); process.exit(1); });
