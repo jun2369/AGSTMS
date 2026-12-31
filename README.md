@@ -112,6 +112,7 @@ assets/js/              页面逻辑，按文件名的数字顺序加载
   90-app.js             登录页、顶栏、导航、路由、演示引导
 share/TruckShare-Demo.html   单文件版本，用来发给别人
 share/TruckShare-Demo-V1.html  第一版的单文件版本（从分支 v1 生成）
+docs/                   使用手册（Word，中文 ZH、英文 EN 各一份）：司机 / 调度、SpeedX 各站、AGS 各站分别做什么
 tools/build-share.js    生成单文件版本
 tools/i18n-scan.js      列出还没有英文的文字
 tests/                  自动检查
