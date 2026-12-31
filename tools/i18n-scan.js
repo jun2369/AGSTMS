@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const DIR = path.join(__dirname, '..', 'assets', 'js');
-const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '45-i18n', '46-i18n-en', '50-ui', '52-scene', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
+const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '45-i18n', '46-i18n-en', '50-ui', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
 
 /* just enough of a page for the dialogs: what they write into #layer is what we read */
 const layer = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };

@@ -121,6 +121,7 @@
     }
     function row(title, body) { return '<div class="lg-row"><span>' + title + '</span><div class="lg-pick">' + body + '</div></div>'; }
     return '<img class="lg-logo" src="' + TS.CFG.logo + '" width="340" height="170" alt="AGS Accelerated Global Solutions">' +
+      '<div class="lg-title"><h1>' + TS.CFG.appName + '</h1><p>' + TS.CFG.partners + '</p></div>' +
       '<details class="lg-who" data-k="login"' + (L.open ? ' open' : '') + '><summary><span class="lg-ic ' + (L.co === 'SPX' ? 'spx' : 'ags') + '">' + ic(mark) + '</span><b>' + seat.label + '</b><span class="lg-ch">换角色' + ic('down') + '</span></summary><div class="lg-rows">' +
       row('公司', pick('co', 'AGS', TS.CO.AGS.name, 'ags') + pick('co', 'SPX', TS.CO.SPX.name, 'spx') + pick('co', 'DRV', '卡车公司', 'drv')) +
       (LOGIN[L.co].length ? row('岗位', LOGIN[L.co].map(function (x) { return pick('kind', x[0], x[1], '', x[2]); }).join('')) : '') +
@@ -130,15 +131,15 @@
       '<p class="lg-foot">演示 · 不需要密码 · 数据都是虚构的</p>';
   }
   P.login = function () {
-    return '<div class="login">' + U.scene() + '<div class="lg-bar">' + P.langBtn() + '</div>' +
-      '<div class="lg-in"><div class="lg-title"><h1>' + TS.CFG.appName + '</h1><p>' + TS.CFG.partners + '</p></div><section class="lg-card" aria-label="Sign in">' + loginCard() + '</section></div>' + U.truck() + '</div>';
+    return '<div class="login"><picture class="lg-bg"><source media="(max-aspect-ratio: 17/25)" srcset="' + TS.CFG.photoTall + '"><img src="' + TS.CFG.photoWide + '" alt="AGS 的卡车"></picture>' +
+      '<div class="lg-bar">' + P.langBtn() + '</div><section class="lg-card" aria-label="Sign in">' + loginCard() + '</section></div>';
   };
   A['login-set'] = function (el) {
     var L = V.login, k = el.getAttribute('data-k');
     if (!L) return;
     L[k] = el.getAttribute('data-v'); L.open = true;
     if (k === 'co' && LOGIN[L.co].length && !LOGIN[L.co].some(function (x) { return x[0] === L.kind; })) L.kind = 'ops';
-    /* only the card is painted again, so the truck keeps rolling */
+    /* only the card is painted again, the photo stays as it is */
     var card = document.querySelector('.lg-card'), focus = card && focusOf(card);
     if (!card) { app.render(); return; }
     card.innerHTML = loginCard();

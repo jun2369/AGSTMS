@@ -68,11 +68,13 @@ const ctx = { text: LANE, co: 'AGS', branch: 'LAX', today: '2026-12-30', hubs: [
   await new Promise((r) => stub.listen(STUB_PORT, '127.0.0.1', r));
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
   console.log('\nlocal server');
-  await ok('the page, its scripts and the logo are served', async () => {
+  await ok('the page, its scripts and its pictures are served', async () => {
     const page = await ask('GET', '/'), parts = page.text.match(/assets\/[^"' ]+/g);
     assert.strictEqual(page.status, 200); assert.ok(parts.length > 15, parts.length + ' files');
-    for (const f of parts.concat('assets/img/ags-logo.png')) assert.strictEqual((await ask('GET', '/' + f)).status, 200, f);
-    assert.strictEqual((await ask('GET', '/assets/img/ags-logo.png')).type, 'image/png');
+    for (const f of parts) assert.strictEqual((await ask('GET', '/' + f)).status, 200, f);
+    for (const [f, type] of [['ags-logo-hd.png', 'image/png'], ['login-wide.webp', 'image/webp'], ['login-tall.webp', 'image/webp']]) {
+      const r = await ask('GET', '/assets/img/' + f); assert.strictEqual(r.status, 200, f); assert.strictEqual(r.type, type);
+    }
   });
   await ok('without a key the server says so and reads nothing', async () => {
     const s = await ask('GET', '/api/ai/status');

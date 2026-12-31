@@ -91,7 +91,7 @@ start-local.bat         双击启动（本机演示）
 server.js               本地小服务：只提供页面文件和 OpenAI 连接，只监听本机 127.0.0.1:5178
 .env.example            OpenAI 设置的模板（复制成 .env 后填写；.env 不进 git）
 assets/css/app.css      样式（白、红、蓝配色）
-assets/img/ags-logo.png AGS Logo（登录页和车厢上用，生成单文件时会嵌进去）
+assets/img/             登录页的图：AGS Logo、背景照片（电脑一张、手机一张），生成单文件时会嵌进去
 assets/js/              页面逻辑，按文件名的数字顺序加载
   10-data.js            站点、角色、车型、板型等基础数据
   20-engine.js          装载、路线、时间、费用、成本分摊的计算规则
@@ -100,7 +100,6 @@ assets/js/              页面逻辑，按文件名的数字顺序加载
   45-i18n.js            中文 / English 切换
   46-i18n-en.js         英文词表（左边中文，右边英文，可以直接改）
   50-ui.js … 65-*.js    各个页面
-  52-scene.js           登录页的画面：太阳、公路、卡车
   66-load.js            装载图编辑：拖动、转向、撤销和重做
   90-app.js             登录页、顶栏、导航、路由、演示引导
 share/TruckShare-Demo.html   单文件版本，用来发给别人
@@ -128,5 +127,6 @@ node tools/build-share.js   重新生成 share/TruckShare-Demo.html
 - 文中的 SpeedS / Speedx 统一写作 SpeedX；Kagura 按 CargoWise 处理（名称在 `assets/js/10-data.js` 的 `TS.CFG.erp`，可以改）。
 - 板位和装载图的做法参考了 Loadnado 项目的思路（标准板 48×40 占一个板位、后卸的货靠车头）。只参考概念，没有使用它的代码；该项目是 AGPL-3.0 许可。
 - 件数（包裹数）是示例值，用来演示成本分摊到货物行的效果。
+- 登录页的背景是一张真实照片（Pexels 93398，500photos.com，可免费使用和修改），做过调色：加了日出的光，抹掉了车门上原有的标，车厢上的 AGS Logo 是合成的。正式使用时建议换成 AGS 自己的车队照片。
 - 地图是示意图，里程和时间是估算。「在 Google 地图中导航」是一个普通链接，点了才会联网打开。
 - 这是原型，不是正式系统：登录页不验证身份，没有后台，推送 CargoWise 和发通知都是模拟。正式版本建议作为 Tracking Sheet 平台上的一个模块来做（同一套登录、站点和角色权限、CargoWise 推送）。

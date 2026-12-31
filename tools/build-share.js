@@ -24,7 +24,7 @@ html = html.replace(/[ \t]*<script src="([^"]+)"><\/script>/g, (m, src) => {
   scripts++;
   let code = read(src).trim().replace(/<\/(script)/gi, '<\\/$1');             // a closing tag inside a string would end the block
   if (/10-data\.js$/.test(src)) code += '\n/* the shared copy: no server behind it, nothing leaves the page */\nTS.CFG.standalone = true;';
-  code = code.replace(/'(assets\/img\/[\w.-]+\.(png|jpg))'/g, (q, file, ext) => {                    // pictures travel inside the page
+  code = code.replace(/'(assets\/img\/[\w.-]+\.(png|jpg|webp))'/g, (q, file, ext) => {                    // pictures travel inside the page
     pictures++;
     return "'data:image/" + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(path.join(ROOT, file)).toString('base64') + "'";
   });
@@ -46,4 +46,4 @@ if (problems.length) { console.error('Build stopped:\n  ' + problems.join('\n  '
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, html, 'utf8');
 console.log('Wrote ' + OUT);
-console.log(styles + ' stylesheet and ' + scripts + ' scripts and ' + pictures + ' picture inlined, ' + Math.round(Buffer.byteLength(html, 'utf8') / 1024) + ' KB.');
+console.log(styles + ' stylesheet and ' + scripts + ' scripts and ' + pictures + ' pictures inlined, ' + Math.round(Buffer.byteLength(html, 'utf8') / 1024) + ' KB.');

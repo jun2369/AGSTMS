@@ -41,7 +41,7 @@
   let trip, before;
 
   /* 1 sign in, home */
-  await step('one click on Sign in', async () => { ok(/^#\/login/.test(here()), 'starts at the sign-in'); ok(!$$('input, textarea').filter(vis).length, 'nothing to type'); ok($$('.login img, .login image').length === 2, 'the logo on the card and on the truck'); await click('[data-act=login-do]'); ok(here() === '#/home' && S.role().id === 'ags_ops' && S.branch() === 'ORD', 'AGS ops, ORD'); });
+  await step('one click on Sign in', async () => { ok(/^#\/login/.test(here()), 'starts at the sign-in'); ok(!$$('input, textarea').filter(vis).length, 'nothing to type'); ok($$('.login img').length === 2 && $$('.login img').every((i) => i.complete && i.naturalWidth > 600), 'the logo and the photo are there'); await click('[data-act=login-do]'); ok(here() === '#/home' && S.role().id === 'ags_ops' && S.branch() === 'ORD', 'AGS ops, ORD'); });
   await step('sign in as AGS ops', async () => { await signIn('AGS', 'ops', 'ORD'); ok(here() === '#/home', 'lands on home'); ok(S.role().id === 'ags_ops', 'role'); });
   await step('notifications', async () => { await click('[data-act=bell-open]'); });
   await step('close notifications', async () => { await click('[data-act=notes-read]'); });

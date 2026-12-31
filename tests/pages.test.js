@@ -2,9 +2,10 @@
    see. Run with:  node tests/pages.test.js */
 'use strict';
 const assert = require('assert');
+const fs = require('fs');
 const path = require('path');
 
-const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '50-ui', '52-scene', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
+const FILES = ['00-icons', '10-data', '20-engine', '30-store', '40-seed', '50-ui', '55-ai', '60-board', '61-trip', '62-forms', '63-work', '64-money', '65-bookings', '66-load', '90-app'];
 FILES.forEach(f => require(path.join(__dirname, '..', 'assets', 'js', f + '.js')));
 const TS = globalThis.TS, S = TS.S, P = TS.P, E = TS.E;
 
@@ -86,7 +87,7 @@ ok('signing in is choosing: company, job, station; nothing to type', () => {
   assert.ok(!/<input|password/.test(html), 'no field');
   ['AGS', 'SpeedX', '卡车公司', '运营', '仓库', '财务', 'ORD', 'LAX'].forEach(w => assert.ok(html.indexOf(w) >= 0, w));
   assert.ok(/AGS 运营 · ORD/.test(text(html)) && /data-act="login-do">Sign in/.test(html), 'one press goes in, as the role shown');
-  assert.ok(html.split(TS.CFG.logo).length === 3, 'the AGS logo stands on the card and on the truck');
+  [TS.CFG.logo, TS.CFG.photoWide, TS.CFG.photoTall].forEach((f) => assert.ok(html.split(f).length === 2 && fs.existsSync(path.join(__dirname, '..', f)), f));
   assert.ok(!/<details class="lg-who"[^>]* open/.test(html), 'the choices are folded away until they are wanted');
   TS.V.login = { co: 'SPX', kind: 'wh', branch: 'LAX' };
   html = text(P.login());
