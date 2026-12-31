@@ -901,6 +901,8 @@ div.internal { border: 1px solid var(--sun-line); background: #fffdf4; border-ra
 .doc-t { text-align: right; display: grid; }
 .doc-t b { font-size: 18px; }
 .doc-t span { color: var(--muted); font-size: 12px; }
+/* the sheet says what it is at the top, on screen and on paper */
+.doc-sample { justify-self: end; margin-top: 4px; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--err); border: 1px solid currentColor; border-radius: 6px; padding: 1px 7px; }
 .doc-notes { font-size: 12.5px; color: var(--ink-2); }
 .doc-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 14px; }
 .doc-sign > div { border-top: 1px solid var(--ink); padding-top: 6px; min-height: 46px; font-size: 12px; color: var(--muted); }

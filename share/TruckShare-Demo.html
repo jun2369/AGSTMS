@@ -911,6 +911,8 @@ div.internal { border: 1px solid var(--sun-line); background: #fffdf4; border-ra
 .doc-t { text-align: right; display: grid; }
 .doc-t b { font-size: 18px; }
 .doc-t span { color: var(--muted); font-size: 12px; }
+/* the sheet says what it is at the top, on screen and on paper */
+.doc-sample { justify-self: end; margin-top: 4px; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--err); border: 1px solid currentColor; border-radius: 6px; padding: 1px 7px; }
 .doc-notes { font-size: 12.5px; color: var(--ink-2); }
 .doc-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 14px; }
 .doc-sign > div { border-top: 1px solid var(--ink); padding-top: 6px; min-height: 46px; font-size: 12px; color: var(--muted); }
@@ -5900,7 +5902,7 @@ TS.CFG.standalone = true;
     var notes = (trip.comments || []).filter(function (m) { return !m.parent && !m.resolved && m.anchor.indexOf('stop:') === 0; });
     U.modal({ title: '派车单 DO · ' + trip.id, icon: 'file', wide: true,
       body: '<div class="doc" id="doc"><div class="doc-h"><div class="brand"><span class="t">TRUCK</span><span class="s">SHARE</span><small>' + TS.CFG.partners + '</small></div>' +
-        '<div class="doc-t"><b>派车单 DELIVERY ORDER</b><span>' + P.doNo(trip) + '</span></div></div>' +
+        '<div class="doc-t"><b>派车单 DELIVERY ORDER</b><span>' + P.doNo(trip) + '</span><em class="doc-sample">演示样张 SAMPLE</em></div></div>' +
         U.kv([['DO #', '<b>' + P.doNo(trip) + '</b>'], ['Load / Consol', trip.id + (consol ? ' · ' + TS.CFG.erp + ' ' + esc(consol) : '')], ['日期 Date', E.dateFull(day)], ['开单方 Issued by', TS.CO[trip.owner].name + ' · ' + trip.branch + ' 站 · ' + esc(owner.person)],
           ['承运商 Carrier', esc(trip.carrier || '—')], ['司机 Driver', esc(trip.driver || '—') + (trip.truckNo ? ' · ' + esc(trip.truckNo) : '')], ['车型 Equipment', E.veh(trip).name],
           ['合计 Total', sum(lines, function (c) { return c.actual != null ? c.actual : c.pallets; }) + ' 板 · ' + E.num(sum(lines, function (c) { return c.weight; })) + ' lbs']]) +

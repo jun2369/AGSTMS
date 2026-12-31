@@ -253,7 +253,7 @@
     var notes = (trip.comments || []).filter(function (m) { return !m.parent && !m.resolved && m.anchor.indexOf('stop:') === 0; });
     U.modal({ title: '派车单 DO · ' + trip.id, icon: 'file', wide: true,
       body: '<div class="doc" id="doc"><div class="doc-h"><div class="brand"><span class="t">TRUCK</span><span class="s">SHARE</span><small>' + TS.CFG.partners + '</small></div>' +
-        '<div class="doc-t"><b>派车单 DELIVERY ORDER</b><span>' + P.doNo(trip) + '</span></div></div>' +
+        '<div class="doc-t"><b>派车单 DELIVERY ORDER</b><span>' + P.doNo(trip) + '</span><em class="doc-sample">演示样张 SAMPLE</em></div></div>' +
         U.kv([['DO #', '<b>' + P.doNo(trip) + '</b>'], ['Load / Consol', trip.id + (consol ? ' · ' + TS.CFG.erp + ' ' + esc(consol) : '')], ['日期 Date', E.dateFull(day)], ['开单方 Issued by', TS.CO[trip.owner].name + ' · ' + trip.branch + ' 站 · ' + esc(owner.person)],
           ['承运商 Carrier', esc(trip.carrier || '—')], ['司机 Driver', esc(trip.driver || '—') + (trip.truckNo ? ' · ' + esc(trip.truckNo) : '')], ['车型 Equipment', E.veh(trip).name],
           ['合计 Total', sum(lines, function (c) { return c.actual != null ? c.actual : c.pallets; }) + ' 板 · ' + E.num(sum(lines, function (c) { return c.weight; })) + ' lbs']]) +
