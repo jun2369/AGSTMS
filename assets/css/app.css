@@ -91,7 +91,7 @@ i.n { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-
 .lg-bg img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 100% 60%; transform-origin: 78% 82%; animation: lg-near 24s ease-in-out infinite alternate; }
 @keyframes lg-near { to { transform: scale(1.05); } }
 .lg-bar { display: flex; justify-content: flex-end; padding: 18px max(20px, 3vw) 0; }
-.lg-card { align-self: center; width: min(392px, 100% - 28px); margin: 4px 0 max(14px, 2vh) clamp(28px, 6vw, 130px); background: #fff; border-radius: 26px; box-shadow: 0 30px 80px rgba(6, 24, 48, .4), 0 3px 12px rgba(6, 24, 48, .18); padding: 24px 30px 18px; display: grid; gap: 15px; }
+.lg-card { align-self: center; width: min(392px, 100% - 28px); margin: 4px 0 max(14px, 2vh) clamp(28px, 6vw, 130px); background: #fff; border-radius: 26px; box-shadow: 0 30px 80px rgba(6, 24, 48, .4), 0 3px 12px rgba(6, 24, 48, .18); padding: 24px 30px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
 .lg-title { text-align: center; color: #0b3264; }
 .lg-title h1 { font-size: 25px; font-weight: 800; line-height: 1.25; letter-spacing: .02em; }
 .lg-title p { margin-top: 3px; font-size: 14.5px; font-weight: 600; color: var(--muted); }
@@ -106,12 +106,13 @@ i.n { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-
 .lg-ic svg.ic { width: 18px; height: 18px; }
 .lg-ch { display: inline-flex; align-items: center; gap: 4px; color: var(--blue-ink); font-weight: 600; font-size: 13.5px; white-space: nowrap; }
 .lg-who[open] .lg-ch svg.ic { transform: rotate(180deg); }
-.lg-rows { display: grid; gap: 13px; padding: 6px 14px 14px; }
-.lg-row { display: grid; gap: 6px; }
+.lg-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 6px 14px 14px; }
+.lg-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .lg-row > span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .lg-pick { display: flex; gap: 7px; }
 .lg-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--line-strong); border-radius: 11px; background: #fff; font-weight: 700; font-size: 14.5px; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .lg-pick button svg.ic { color: var(--faint); }
+html[lang="en"] .lg-pick button svg.ic { display: none; }      /* the English words are longer: they need the room */
 .lg-pick button.code { font-family: var(--mono); font-size: 13.5px; padding: 0 2px; }
 .lg-pick button:hover { border-color: var(--blue); background: var(--blue-soft); }
 .lg-pick button.on, .lg-pick button.ags.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-ink); box-shadow: inset 0 0 0 1px var(--blue); }
@@ -1014,7 +1015,6 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .lg-logo { width: 152px; }
   .lg-pick { gap: 6px; }
   .lg-pick button { min-height: 46px; padding: 0 3px; }
-  html[lang="en"] .lg-pick button svg.ic { display: none; }
   .pagehead h1 { font-size: 21px; }
   .cols2, .cols2.rules, .maprow { grid-template-columns: minmax(0, 1fr); }
   .maprow { gap: 14px; }

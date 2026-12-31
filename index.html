@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Truck Share 卡车共享运营系统演示</title>
-  <meta name="claude:search" content="AGS 与 SpeedX 卡车共享运营系统的可点击演示。打开是阳光、公路和卡车的登录页，选好角色点 Sign in 就进入，没有密码。按 Inbound Order、配车、车次、结算走一遍：在装载图里拖动和转动板、提交搭车申请、分摊成本、准备 CargoWise 文件。中文和英文可以切换。所有车次、客户和金额都是虚构示例。">
+  <meta name="claude:search" content="AGS 与 SpeedX 卡车共享运营系统的可点击演示。打开是登录页，选好角色点 Sign in 就进入，没有密码。按 Inbound Order、配车、车次、结算走一遍：在装载图里拖动和转动板、提交搭车申请、分摊成本、准备 CargoWise 文件。默认英文 (opens in English)，可以切换中文。所有车次、客户和金额都是虚构示例。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fe0'/%3E%3Cpath d='M6 11h12v9H6zM18 14h4l3 3v3h-7z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='10.5' cy='21.5' r='2' fill='%23fff'/%3E%3Ccircle cx='21' cy='21.5' r='2' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
-  <div id="app"><p class="boot">正在打开演示…</p></div>
+  <div id="app"><p class="boot">Opening the demo…</p></div>
   <div id="layer"></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="tip" role="tooltip" hidden></div>
 
-  <noscript><p class="boot">这个演示需要浏览器开启 JavaScript。</p></noscript>
+  <noscript><p class="boot">This demo needs JavaScript. 这个演示需要浏览器开启 JavaScript。</p></noscript>
 
   <script src="assets/js/00-icons.js"></script>
   <script src="assets/js/10-data.js"></script>

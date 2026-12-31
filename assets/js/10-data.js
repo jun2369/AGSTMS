@@ -235,7 +235,8 @@
      own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet. */
   TS.MSG_ROWS = [
     { no: 'IB-5031', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to LAX, Alex, 4 skids / 1000 kgs, ready 1/1 Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
-    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。' }
+    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
+      en: 'SpeedX has 3 pallets tonight, from the ORD warehouse to a station. Can they ride a truck we already have?' }
   ];
   TS.TMS_ROWS = [
     { no: 'IB-6013', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH', note: '可提货' },

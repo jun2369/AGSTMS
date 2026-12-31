@@ -505,7 +505,7 @@
     TS.CFG.framed = framed();
     if (TS.I18N && TS.I18N.boot) {
       if (qs.collect) TS.I18N.misses = {};                               // for tools: list what has no English yet
-      TS.I18N.boot(qs.lang || (saved && saved.lang) || '');
+      TS.I18N.boot(qs.lang || (saved && saved.language) || '');
     }
     document.body.insertAdjacentHTML('afterbegin', U.defs());
 
@@ -539,7 +539,7 @@
     });
 
     var hot = root.claude && root.claude.hot;                           // where the page is hosted: keep the demo across a reload
-    if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur, lang: TS.I18N ? TS.I18N.lang : 'zh' }; }); } catch (e) { /* not offered here */ } }
+    if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur, language: TS.I18N ? TS.I18N.lang : 'en' }; }); } catch (e) { /* not offered here */ } }
 
     /* opened without a page in the address: the sign-in page comes first. A refresh keeps the page that was open */
     var first = saved && saved.route ? saved.route : (location.hash || '');

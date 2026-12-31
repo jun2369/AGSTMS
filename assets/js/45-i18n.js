@@ -1,4 +1,4 @@
-/* Two languages: 中文 and English.
+/* Two languages: English and 中文. The demo opens in English; the button at the top right switches to 中文 and back.
 
    The pages are written in Chinese, and everything that is stored (trips, tasks, the activity log, comments) stays in
    Chinese whichever language is on screen. English is laid over the page after it is drawn: every piece of text is
@@ -18,7 +18,7 @@
   'use strict';
   var TS = root.TS = root.TS || {};
   var I = TS.I18N = { lang: 'zh', misses: null };
-  var KEY = 'truckshare.lang';
+  var KEY = 'truckshare.language';
   function table() { return TS.I18N_EN || {}; }
 
   /* ------------------------------------------------------------ characters */
@@ -98,6 +98,7 @@
     return s.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:!?)\]])/g, '$1').replace(/([(\[]) +/g, '$1')
       .replace(/\b([A-Za-z]+(?: [A-Za-z]+)?) \1\b/gi, '$1')                         // 司机 Driver: the same word in both languages
       .replace(/\/ (item|pallet)s\b/g, '/ $1')
+      .replace(/\b(2 days ago|in 2 days) (morning|afternoon|evening)\b/gi, '$1, $2')
       .replace(ONE, function (m, w) { return '1 ' + (w === 'parties' ? 'party' : w === 'replies' ? 'reply' : w.replace(/s$/, '')); });
   }
 
@@ -234,9 +235,9 @@
       I.apply(document.body);
     } else if (was === 'en') back(document.body);
   };
-  /* the language to start in: the one asked for, else the one chosen before, else Chinese */
+  /* the language to start in: the one asked for, else the one chosen before, else English */
   I.boot = function (asked) {
     var lang = asked === 'en' || asked === 'zh' ? asked : saved();
-    I.set(lang === 'en' ? 'en' : 'zh', !asked);
+    I.set(lang === 'zh' ? 'zh' : 'en', !asked);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

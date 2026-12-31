@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <!-- Truck Share demo, built into one file by tools/build-share.js. All trips, customers and amounts are made up. -->
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Truck Share 卡车共享运营系统演示</title>
-  <meta name="claude:search" content="AGS 与 SpeedX 卡车共享运营系统的可点击演示。打开是阳光、公路和卡车的登录页，选好角色点 Sign in 就进入，没有密码。按 Inbound Order、配车、车次、结算走一遍：在装载图里拖动和转动板、提交搭车申请、分摊成本、准备 CargoWise 文件。中文和英文可以切换。所有车次、客户和金额都是虚构示例。">
+  <meta name="claude:search" content="AGS 与 SpeedX 卡车共享运营系统的可点击演示。打开是登录页，选好角色点 Sign in 就进入，没有密码。按 Inbound Order、配车、车次、结算走一遍：在装载图里拖动和转动板、提交搭车申请、分摊成本、准备 CargoWise 文件。默认英文 (opens in English)，可以切换中文。所有车次、客户和金额都是虚构示例。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fe0'/%3E%3Cpath d='M6 11h12v9H6zM18 14h4l3 3v3h-7z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='10.5' cy='21.5' r='2' fill='%23fff'/%3E%3Ccircle cx='21' cy='21.5' r='2' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 /* Truck Share: one light theme, by choice: the brand is white, red and blue, with a sunny yellow for "your turn".
@@ -101,7 +101,7 @@ i.n { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-
 .lg-bg img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 100% 60%; transform-origin: 78% 82%; animation: lg-near 24s ease-in-out infinite alternate; }
 @keyframes lg-near { to { transform: scale(1.05); } }
 .lg-bar { display: flex; justify-content: flex-end; padding: 18px max(20px, 3vw) 0; }
-.lg-card { align-self: center; width: min(392px, 100% - 28px); margin: 4px 0 max(14px, 2vh) clamp(28px, 6vw, 130px); background: #fff; border-radius: 26px; box-shadow: 0 30px 80px rgba(6, 24, 48, .4), 0 3px 12px rgba(6, 24, 48, .18); padding: 24px 30px 18px; display: grid; gap: 15px; }
+.lg-card { align-self: center; width: min(392px, 100% - 28px); margin: 4px 0 max(14px, 2vh) clamp(28px, 6vw, 130px); background: #fff; border-radius: 26px; box-shadow: 0 30px 80px rgba(6, 24, 48, .4), 0 3px 12px rgba(6, 24, 48, .18); padding: 24px 30px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
 .lg-title { text-align: center; color: #0b3264; }
 .lg-title h1 { font-size: 25px; font-weight: 800; line-height: 1.25; letter-spacing: .02em; }
 .lg-title p { margin-top: 3px; font-size: 14.5px; font-weight: 600; color: var(--muted); }
@@ -116,12 +116,13 @@ i.n { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-
 .lg-ic svg.ic { width: 18px; height: 18px; }
 .lg-ch { display: inline-flex; align-items: center; gap: 4px; color: var(--blue-ink); font-weight: 600; font-size: 13.5px; white-space: nowrap; }
 .lg-who[open] .lg-ch svg.ic { transform: rotate(180deg); }
-.lg-rows { display: grid; gap: 13px; padding: 6px 14px 14px; }
-.lg-row { display: grid; gap: 6px; }
+.lg-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 6px 14px 14px; }
+.lg-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .lg-row > span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .lg-pick { display: flex; gap: 7px; }
 .lg-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--line-strong); border-radius: 11px; background: #fff; font-weight: 700; font-size: 14.5px; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .lg-pick button svg.ic { color: var(--faint); }
+html[lang="en"] .lg-pick button svg.ic { display: none; }      /* the English words are longer: they need the room */
 .lg-pick button.code { font-family: var(--mono); font-size: 13.5px; padding: 0 2px; }
 .lg-pick button:hover { border-color: var(--blue); background: var(--blue-soft); }
 .lg-pick button.on, .lg-pick button.ags.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-ink); box-shadow: inset 0 0 0 1px var(--blue); }
@@ -1024,7 +1025,6 @@ body:has(.formbar) #toasts { bottom: 92px; }
   .lg-logo { width: 152px; }
   .lg-pick { gap: 6px; }
   .lg-pick button { min-height: 46px; padding: 0 3px; }
-  html[lang="en"] .lg-pick button svg.ic { display: none; }
   .pagehead h1 { font-size: 21px; }
   .cols2, .cols2.rules, .maprow { grid-template-columns: minmax(0, 1fr); }
   .maprow { gap: 14px; }
@@ -1142,12 +1142,12 @@ body:has(.formbar) #toasts { bottom: 92px; }
 </style>
 </head>
 <body>
-  <div id="app"><p class="boot">正在打开演示…</p></div>
+  <div id="app"><p class="boot">Opening the demo…</p></div>
   <div id="layer"></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="tip" role="tooltip" hidden></div>
 
-  <noscript><p class="boot">这个演示需要浏览器开启 JavaScript。</p></noscript>
+  <noscript><p class="boot">This demo needs JavaScript. 这个演示需要浏览器开启 JavaScript。</p></noscript>
 
 <script>
 /* Icons: one stroke set (24 x 24, 2px, round caps), drawn inline so the mockup needs no network. */
@@ -1464,7 +1464,8 @@ body:has(.formbar) #toasts { bottom: 92px; }
      own TMS, and both get plain messages. hub = the station it belongs to; hold = not released yet. */
   TS.MSG_ROWS = [
     { no: 'IB-5031', co: 'AGS', hub: 'ORD', from: '微信 · Alex', raw: 'Lane ORD to LAX, Alex, 4 skids / 1000 kgs, ready 1/1 Morning / Afternoon / Evening, Client: Sunrise Trading, SPEEDX: BILL / PAY trucker' },
-    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。' }
+    { no: 'IB-6012', co: 'SPX', hub: 'ORD', from: '微信 · Marcus', raw: '今晚 SpeedX 有 3 板货，从 ORD 仓库出发，要送到某站，看看能不能搭现有的车。',
+      en: 'SpeedX has 3 pallets tonight, from the ORD warehouse to a station. Can they ride a truck we already have?' }
   ];
   TS.TMS_ROWS = [
     { no: 'IB-6013', hub: 'ORD', ref: 'SPX-B88302', desc: '末端派送包裹', pallets: 2, weight: 1500, to: 'ST_CMH', note: '可提货' },
@@ -3799,7 +3800,7 @@ TS.CFG.standalone = true;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
-/* Two languages: 中文 and English.
+/* Two languages: English and 中文. The demo opens in English; the button at the top right switches to 中文 and back.
 
    The pages are written in Chinese, and everything that is stored (trips, tasks, the activity log, comments) stays in
    Chinese whichever language is on screen. English is laid over the page after it is drawn: every piece of text is
@@ -3819,7 +3820,7 @@ TS.CFG.standalone = true;
   'use strict';
   var TS = root.TS = root.TS || {};
   var I = TS.I18N = { lang: 'zh', misses: null };
-  var KEY = 'truckshare.lang';
+  var KEY = 'truckshare.language';
   function table() { return TS.I18N_EN || {}; }
 
   /* ------------------------------------------------------------ characters */
@@ -3899,6 +3900,7 @@ TS.CFG.standalone = true;
     return s.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:!?)\]])/g, '$1').replace(/([(\[]) +/g, '$1')
       .replace(/\b([A-Za-z]+(?: [A-Za-z]+)?) \1\b/gi, '$1')                         // 司机 Driver: the same word in both languages
       .replace(/\/ (item|pallet)s\b/g, '/ $1')
+      .replace(/\b(2 days ago|in 2 days) (morning|afternoon|evening)\b/gi, '$1, $2')
       .replace(ONE, function (m, w) { return '1 ' + (w === 'parties' ? 'party' : w === 'replies' ? 'reply' : w.replace(/s$/, '')); });
   }
 
@@ -4035,10 +4037,10 @@ TS.CFG.standalone = true;
       I.apply(document.body);
     } else if (was === 'en') back(document.body);
   };
-  /* the language to start in: the one asked for, else the one chosen before, else Chinese */
+  /* the language to start in: the one asked for, else the one chosen before, else English */
   I.boot = function (asked) {
     var lang = asked === 'en' || asked === 'zh' ? asked : saved();
-    I.set(lang === 'en' ? 'en' : 'zh', !asked);
+    I.set(lang === 'zh' ? 'zh' : 'en', !asked);
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -6496,9 +6498,9 @@ TS.CFG.standalone = true;
   /* what came in at this station and is not a booking yet: messages first, then the rows of the sheet or the TMS */
   P.inboundRows = function (role) {
     if (role.kind !== 'ops') return [];
-    var refs = {}, raws = {};
+    var refs = {}, raws = {}, en = !!TS.I18N && TS.I18N.lang === 'en';          // a message is read as it was written, so it has an English text of its own
     S.get().bookings.forEach(function (b) { if (b.ref) refs[b.ref] = 1; if (b.raw) raws[b.raw] = 1; });
-    return TS.MSG_ROWS.filter(function (r) { return r.co === role.co && r.hub === role.branch && !raws[r.raw]; }).map(function (r) { return Object.assign({ src: 'ai' }, r); })
+    return TS.MSG_ROWS.filter(function (r) { return r.co === role.co && r.hub === role.branch && !raws[r.raw] && !(r.en && raws[r.en]); }).map(function (r) { return Object.assign({ src: 'ai' }, r, en && r.en ? { raw: r.en } : {}); })
       .concat((role.co === 'AGS' ? TS.SHEET_ROWS : TS.TMS_ROWS).filter(function (r) { return r.hub === role.branch && !refs[r.ref]; })
         .map(function (r) { return Object.assign({ src: role.co === 'AGS' ? 'sheet' : 'api' }, r); }));
   };
@@ -9481,7 +9483,7 @@ TS.CFG.standalone = true;
     TS.CFG.framed = framed();
     if (TS.I18N && TS.I18N.boot) {
       if (qs.collect) TS.I18N.misses = {};                               // for tools: list what has no English yet
-      TS.I18N.boot(qs.lang || (saved && saved.lang) || '');
+      TS.I18N.boot(qs.lang || (saved && saved.language) || '');
     }
     document.body.insertAdjacentHTML('afterbegin', U.defs());
 
@@ -9515,7 +9517,7 @@ TS.CFG.standalone = true;
     });
 
     var hot = root.claude && root.claude.hot;                           // where the page is hosted: keep the demo across a reload
-    if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur, lang: TS.I18N ? TS.I18N.lang : 'zh' }; }); } catch (e) { /* not offered here */ } }
+    if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur, language: TS.I18N ? TS.I18N.lang : 'en' }; }); } catch (e) { /* not offered here */ } }
 
     /* opened without a page in the address: the sign-in page comes first. A refresh keeps the page that was open */
     var first = saved && saved.route ? saved.route : (location.hash || '');

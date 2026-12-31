@@ -20,9 +20,9 @@
   /* what came in at this station and is not a booking yet: messages first, then the rows of the sheet or the TMS */
   P.inboundRows = function (role) {
     if (role.kind !== 'ops') return [];
-    var refs = {}, raws = {};
+    var refs = {}, raws = {}, en = !!TS.I18N && TS.I18N.lang === 'en';          // a message is read as it was written, so it has an English text of its own
     S.get().bookings.forEach(function (b) { if (b.ref) refs[b.ref] = 1; if (b.raw) raws[b.raw] = 1; });
-    return TS.MSG_ROWS.filter(function (r) { return r.co === role.co && r.hub === role.branch && !raws[r.raw]; }).map(function (r) { return Object.assign({ src: 'ai' }, r); })
+    return TS.MSG_ROWS.filter(function (r) { return r.co === role.co && r.hub === role.branch && !raws[r.raw] && !(r.en && raws[r.en]); }).map(function (r) { return Object.assign({ src: 'ai' }, r, en && r.en ? { raw: r.en } : {}); })
       .concat((role.co === 'AGS' ? TS.SHEET_ROWS : TS.TMS_ROWS).filter(function (r) { return r.hub === role.branch && !refs[r.ref]; })
         .map(function (r) { return Object.assign({ src: role.co === 'AGS' ? 'sheet' : 'api' }, r); }));
   };

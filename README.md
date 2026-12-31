@@ -4,7 +4,8 @@
 
 - 所有车次、客户、金额、运单号都是**虚构的演示数据**，可以随便点。
 - 数据只存在打开它的那个浏览器里（localStorage），不连任何后台。点右上角自己的名字 → 「重置演示」回到初始状态。
-- 打开后是登录页：点 **Sign in** 直接进入，没有密码，默认是 AGS 运营 · ORD。点「换角色」可以选公司、岗位和站点，进去只看到这个角色要用的内容。右上角可以切换中文 / English。
+- 打开后是登录页：点 **Sign in** 直接进入，没有密码，默认是 AGS 运营 · ORD。点「换角色」可以选公司、岗位和站点，进去只看到这个角色要用的内容。
+- 默认显示英文。右上角的「中文」按钮切换成中文，再点一次切回英文；选过的语言会记住。
 - 不需要安装任何依赖。
 
 ## 怎么打开
@@ -21,8 +22,8 @@
 
 | 版本 | 单文件 | 说明 |
 |---|---|---|
-| 新版 | `share/TruckShare-Demo.html` | 界面简洁，按角色登录，中文 / English，装载图可以拖动、转向、撤销。以后的更新都做在这一版 |
-| 第一版 | `share/TruckShare-Demo-V1.html` | 最初给出的完整界面，内容不变，只加了登录页。源代码在 git 分支 `v1` |
+| 新版 | `share/TruckShare-Demo.html` | 界面简洁，按角色登录，默认英文、可切换中文，装载图可以拖动、转向、撤销。以后的更新都做在这一版 |
+| 第一版 | `share/TruckShare-Demo-V1.html` | 最初给出的完整界面，只有中文，内容不变，只加了登录页。源代码在 git 分支 `v1` |
 
 ## 给老板演示的路线（约 5 分钟）
 
@@ -104,7 +105,7 @@ assets/js/              页面逻辑，按文件名的数字顺序加载
   20-engine.js          装载、路线、时间、费用、成本分摊的计算规则
   30-store.js           状态和权限（谁能看到什么、谁能做什么）
   40-seed.js            演示数据
-  45-i18n.js            中文 / English 切换
+  45-i18n.js            English / 中文 切换（默认英文）
   46-i18n-en.js         英文词表（左边中文，右边英文，可以直接改）
   50-ui.js … 65-*.js    各个页面
   66-load.js            装载图编辑：拖动、转向、撤销和重做
@@ -123,12 +124,12 @@ node tests/run.js           计算规则和流程（52 项）
 node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（11 项）
 node tests/server.test.js   本地服务和 Key 的处理（8 项）
 node tools/i18n-scan.js     有没有漏掉英文的文字
-node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（87 步）；en 是英文，后面加 412 是手机宽度
+node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（90 步）；en 是英文，后面加 412 是手机宽度
 node tests/browser/drag.js . %TEMP%\ts zh  用真实的鼠标和触摸测试装载图
 node tools/build-share.js   重新生成 share/TruckShare-Demo.html
 ```
 
-调试用的地址参数：`?seat=ags_ops@ORD` 直接以某个角色和站点打开，`?reset=1` 重置数据，`?quiet=1` 跳过登录页，`?lang=en` 直接用英文打开。
+调试用的地址参数：`?seat=ags_ops@ORD` 直接以某个角色和站点打开，`?reset=1` 重置数据，`?quiet=1` 跳过登录页，`?lang=zh` 直接用中文打开。
 
 ## 说明
 
