@@ -1568,6 +1568,10 @@
     "选待配车的订单（{}）": "Pick bookings to plan ({0})",
     "待配车的订单": "Bookings to plan",
     "来自{}，还没有上车": "From {0}, not on a truck yet",
-    "勾选后放到这趟车上": "Tick the ones for this truck"
+    "勾选后放到这趟车上": "Tick the ones for this truck",
+    "看{}看到的页面": "See what {0} sees",
+    "切回{}": "Back to {0}",
+    "{}会收到通知，登录同一个系统就能打开这趟车": "{0} gets a notification and opens this trip in the same system",
+    "对方看不到你的客户、报价和成本": "They do not see your customers, prices or costs"
   };
 })(typeof window !== 'undefined' ? window : globalThis);

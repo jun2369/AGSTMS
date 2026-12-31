@@ -314,7 +314,8 @@
         U.field('申请截止', '<div class="two"><select id="pb-day" aria-label="申请截止日期">' + U.dayOpts(E.dayOf(dl), Math.min(0, day)) + '</select><input type="time" id="pb-time" value="' + hm(dl) + '" aria-label="申请截止时间"></div>', { wide: true }) + '</div>' +
         '<details class="more-d"><summary>更多（可选）</summary><div class="fgrid">' +
         U.field('加站', '<label class="check"><input type="checkbox" id="pb-pick" checked>可以到对方仓库提货</label><label class="check"><input type="checkbox" id="pb-drop">可以就近加送货点</label>', { wide: true }) +
-        U.field('说明', '<input type="text" id="pb-note" placeholder="例如 18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div></details><div id="pb-msg"></div>',
+        U.field('说明', '<input type="text" id="pb-note" placeholder="例如 18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div></details>' +
+        '<div class="note">' + ic('bell') + '<div>' + other + ' 运营会收到通知，登录同一个系统就能打开这趟车。对方看不到你的客户、报价和成本。</div></div><div id="pb-msg"></div>',
       foot: U.btn('取消', 'layer-close') + U.btn('发布', 'publish-do', {}, 'primary', 'share') });
   };
   A['publish-do'] = function () {

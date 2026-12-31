@@ -5613,7 +5613,11 @@ TS.CFG.standalone = true;
     "选待配车的订单（{}）": "Pick bookings to plan ({0})",
     "待配车的订单": "Bookings to plan",
     "来自{}，还没有上车": "From {0}, not on a truck yet",
-    "勾选后放到这趟车上": "Tick the ones for this truck"
+    "勾选后放到这趟车上": "Tick the ones for this truck",
+    "看{}看到的页面": "See what {0} sees",
+    "切回{}": "Back to {0}",
+    "{}会收到通知，登录同一个系统就能打开这趟车": "{0} gets a notification and opens this trip in the same system",
+    "对方看不到你的客户、报价和成本": "They do not see your customers, prices or costs"
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -6241,8 +6245,11 @@ TS.CFG.standalone = true;
     if (n.due != null) { var d = E.due(n.due, S.now()), late = d.late && !n.wait; due = '<small class="' + (late ? 'late' : '') + '">' + (late ? d.text : '截止 ' + E.dt(n.due)) + '</small>'; }
     var to = k === 'wh' || k === 'driver' ? r.home : S.canSee(n.role, trip, n.branch || null) ? '#/trip/' + trip.id : '';
     return '<div class="next' + (mine ? ' mine' : '') + '">' + U.av(r, 'sm') + '<div class="who"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b><span>' + esc(n.text) + '</span>' + due + '</div>' +
-      '<div class="end">' + (btn || '') + (mine ? '' : U.btn('切到 ' + r.label, 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small ghost', 'swap')) + '</div></div>';
+      '<div class="end">' + (btn || '') + (mine ? '' : U.btn(asLabel(r), 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small' + (across(r) ? '' : ' ghost'), 'swap')) + '</div></div>';
   };
+  /* the other company's office is the one people ask about: "what do they see?" */
+  function across(r) { var me = S.role(); return me.kind === 'ops' && r.kind === 'ops' && r.co !== me.co; }
+  function asLabel(r) { return across(r) ? '看 ' + TS.CO[r.co].name + ' 看到的页面' : '切到 ' + r.label; }
   /* the same thing, small, for a card */
   U.nextLine = function (trip, canApply) {
     var n = S.nextStep(trip);
@@ -6355,7 +6362,7 @@ TS.CFG.standalone = true;
   U.handoff = function (text, who, to) {
     if (typeof who === 'string') { var p = who.split('@'); who = { role: p[0], branch: p[1] || null }; }
     var r = S.seatOf(who);
-    U.toast(text, { btn: { label: '切到 ' + r.label, act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
+    U.toast(text, { btn: { label: asLabel(r), act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -7645,7 +7652,8 @@ TS.CFG.standalone = true;
         U.field('申请截止', '<div class="two"><select id="pb-day" aria-label="申请截止日期">' + U.dayOpts(E.dayOf(dl), Math.min(0, day)) + '</select><input type="time" id="pb-time" value="' + hm(dl) + '" aria-label="申请截止时间"></div>', { wide: true }) + '</div>' +
         '<details class="more-d"><summary>更多（可选）</summary><div class="fgrid">' +
         U.field('加站', '<label class="check"><input type="checkbox" id="pb-pick" checked>可以到对方仓库提货</label><label class="check"><input type="checkbox" id="pb-drop">可以就近加送货点</label>', { wide: true }) +
-        U.field('说明', '<input type="text" id="pb-note" placeholder="例如 18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div></details><div id="pb-msg"></div>',
+        U.field('说明', '<input type="text" id="pb-note" placeholder="例如 18:00 准时发车">', { id: 'pb-note', wide: true }) + '</div></details>' +
+        '<div class="note">' + ic('bell') + '<div>' + other + ' 运营会收到通知，登录同一个系统就能打开这趟车。对方看不到你的客户、报价和成本。</div></div><div id="pb-msg"></div>',
       foot: U.btn('取消', 'layer-close') + U.btn('发布', 'publish-do', {}, 'primary', 'share') });
   };
   A['publish-do'] = function () {
@@ -9236,6 +9244,7 @@ TS.CFG.standalone = true;
     var id = el.getAttribute('data-role'), branch = el.getAttribute('data-branch') || '', to = el.getAttribute('data-to') || '';
     if (!TS.ROLES[id]) return;
     var box = document.getElementById('ai-text'), text = el.getAttribute('data-keep') ? (box && box.value.trim()) || V.ai.text : '';
+    var was = S.role(), from = cur;
     S.setRole(id);
     if (branch) S.setBranch(branch);
     S.setWelcomed();
@@ -9243,7 +9252,7 @@ TS.CFG.standalone = true;
     U.closeLayer(); clearToasts();
     var r = S.role();
     app.go(text ? '#/inbound' : to || r.home);
-    U.toast('现在是 ' + r.label);
+    U.toast('现在是 ' + r.label, was.id === r.id && was.branch === r.branch || /^#\/login/.test(from) ? {} : { btn: { label: '切回 ' + was.label, act: 'seat', data: { role: was.id, branch: was.branch || '', to: from } } });
     if (text) {                                   // the same message, read again for the seat it belongs to
       box = document.getElementById('ai-text');
       if (box) { box.value = text; run('ai-run', box, null); }

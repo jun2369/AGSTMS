@@ -79,6 +79,7 @@
   await step('3D in the form', async () => { await click('[data-act=view3d][data-v="1"]'); scan('3d'); await click('[data-act=view3d][data-v="0"]'); });
   await step('save and publish', async () => { await click('[data-act=form-save][data-mode=publish]'); trip = here().match(/T-\d+/)[0]; ok(document.getElementById('pb-trip').value === trip, 'publish dialog'); });
   await step('publish', async () => { await click('[data-act=publish-do]'); ok(S.trip(trip).status === 'open', 'open now'); });
+  await step('see it as SpeedX and back', async () => { await click('.next [data-act=seat][data-role=spx_ops]'); ok(S.role().id === 'spx_ops' && here() === '#/trip/' + trip, 'their page of the same trip'); scan('as SpeedX'); ok(!/\$1,180/.test(document.body.innerText), 'no AGS cost'); await click('.toast [data-act=seat]'); ok(S.role().id === 'ags_ops' && S.branch() === 'ORD' && here() === '#/trip/' + trip, 'back where it was'); });
   await step('trip menu', async () => { await click('[data-act=trip-menu]'); scan('menu'); TS.U.closeLayer(); });
   await step('unpublish and publish again', async () => { await click('[data-act=trip-menu]'); await click('[data-act=unpublish]'); ok(S.trip(trip).status === 'ready', 'ready'); await click('.next [data-act=publish-open]'); await click('[data-act=publish-do]'); ok(S.trip(trip).status === 'open', 'open'); });
   /* 5 SpeedX asks */

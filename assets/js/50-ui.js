@@ -621,8 +621,11 @@
     if (n.due != null) { var d = E.due(n.due, S.now()), late = d.late && !n.wait; due = '<small class="' + (late ? 'late' : '') + '">' + (late ? d.text : '截止 ' + E.dt(n.due)) + '</small>'; }
     var to = k === 'wh' || k === 'driver' ? r.home : S.canSee(n.role, trip, n.branch || null) ? '#/trip/' + trip.id : '';
     return '<div class="next' + (mine ? ' mine' : '') + '">' + U.av(r, 'sm') + '<div class="who"><b>' + (mine ? '轮到你' : '等 ' + r.label) + '</b><span>' + esc(n.text) + '</span>' + due + '</div>' +
-      '<div class="end">' + (btn || '') + (mine ? '' : U.btn('切到 ' + r.label, 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small ghost', 'swap')) + '</div></div>';
+      '<div class="end">' + (btn || '') + (mine ? '' : U.btn(asLabel(r), 'seat', { role: n.role, branch: n.branch || '', to: to }, 'small' + (across(r) ? '' : ' ghost'), 'swap')) + '</div></div>';
   };
+  /* the other company's office is the one people ask about: "what do they see?" */
+  function across(r) { var me = S.role(); return me.kind === 'ops' && r.kind === 'ops' && r.co !== me.co; }
+  function asLabel(r) { return across(r) ? '看 ' + TS.CO[r.co].name + ' 看到的页面' : '切到 ' + r.label; }
   /* the same thing, small, for a card */
   U.nextLine = function (trip, canApply) {
     var n = S.nextStep(trip);
@@ -735,6 +738,6 @@
   U.handoff = function (text, who, to) {
     if (typeof who === 'string') { var p = who.split('@'); who = { role: p[0], branch: p[1] || null }; }
     var r = S.seatOf(who);
-    U.toast(text, { btn: { label: '切到 ' + r.label, act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
+    U.toast(text, { btn: { label: asLabel(r), act: 'seat', data: { role: who.role, branch: who.branch || '', to: to || '' } } });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -268,6 +268,7 @@
     var id = el.getAttribute('data-role'), branch = el.getAttribute('data-branch') || '', to = el.getAttribute('data-to') || '';
     if (!TS.ROLES[id]) return;
     var box = document.getElementById('ai-text'), text = el.getAttribute('data-keep') ? (box && box.value.trim()) || V.ai.text : '';
+    var was = S.role(), from = cur;
     S.setRole(id);
     if (branch) S.setBranch(branch);
     S.setWelcomed();
@@ -275,7 +276,7 @@
     U.closeLayer(); clearToasts();
     var r = S.role();
     app.go(text ? '#/inbound' : to || r.home);
-    U.toast('现在是 ' + r.label);
+    U.toast('现在是 ' + r.label, was.id === r.id && was.branch === r.branch || /^#\/login/.test(from) ? {} : { btn: { label: '切回 ' + was.label, act: 'seat', data: { role: was.id, branch: was.branch || '', to: from } } });
     if (text) {                                   // the same message, read again for the seat it belongs to
       box = document.getElementById('ai-text');
       if (box) { box.value = text; run('ai-run', box, null); }

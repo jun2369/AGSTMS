@@ -1,4 +1,4 @@
-/* Clicks through the whole demo in a real browser (Edge): 86 steps, from the sign-in page to the settled bill.
+/* Clicks through the whole demo in a real browser (Edge): 87 steps, from the sign-in page to the settled bill.
      node tests/browser/e2e.js <project folder | html file> <zh | en> [width]
    In English it also counts texts that are still Chinese. Nothing is written into the project. */
 'use strict';
