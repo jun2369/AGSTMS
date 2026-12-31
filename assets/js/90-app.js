@@ -99,7 +99,8 @@
   P.bottomNav = function (role, route) { return P.navFor(role).length ? '<nav class="bnav" aria-label="主导航">' + navItems(role, route, true) + '</nav>' : ''; };
 
   /* ================================================================== sign in */
-  /* Everybody signs in as one role and sees only what that role works with. A demo: there is nothing to type. */
+  /* Everybody signs in as one role and sees only what that role works with. A demo: there is nothing to type, "Sign in"
+     goes straight in as the role shown on the card, and the role can be changed on the same card. */
   var LOGIN = {
     AGS: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh'], ['fin', '财务', 'dollar']],
     SPX: [['ops', '运营', 'truck'], ['wh', '仓库', 'wh']],
@@ -107,29 +108,42 @@
   };
   function loginRole(L) { return L.co === 'DRV' ? 'driver' : L.co.toLowerCase() + '_' + L.kind; }
   function loginLocal(L) { return L.co !== 'DRV' && L.kind !== 'fin'; }
-  P.login = function () {
-    var now = S.role();
-    var L = V.login = V.login || { co: now.kind === 'driver' ? 'DRV' : now.co, kind: now.kind === 'driver' ? 'ops' : now.kind, branch: now.branch || S.branch() };
-    var seat = TS.seat(loginRole(L), loginLocal(L) ? L.branch : null);
+  function loginStart(open) {
+    var now = S.role(), drv = now.kind === 'driver';
+    return { co: drv ? 'DRV' : now.co, kind: drv ? 'ops' : now.kind, branch: now.branch || S.branch(), open: !!open };
+  }
+  function loginCard() {
+    var L = V.login = V.login || loginStart(), seat = TS.seat(loginRole(L), loginLocal(L) ? L.branch : null);
+    var mark = (LOGIN[L.co].filter(function (x) { return x[0] === L.kind; })[0] || [0, 0, 'truck'])[2];
     function pick(k, v, label, cls, icon) {
       var on = L[k] === v;
       return '<button type="button" class="' + (cls || '') + (on ? ' on' : '') + '" data-act="login-set" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + on + '">' + (icon ? ic(icon) : '') + label + '</button>';
     }
     function row(title, body) { return '<div class="lg-row"><span>' + title + '</span><div class="lg-pick">' + body + '</div></div>'; }
-    return '<div class="login"><div class="lg-top"><span class="brand"><span class="logo">' + ic('truck') + '</span><span class="wm"><span class="t">TRUCK</span><span class="s">SHARE</span></span></span><span class="sp"></span>' + P.langBtn() + '</div>' +
-      '<section class="lg-card"><h1>选择你的角色</h1>' +
+    return '<img class="lg-logo" src="' + TS.CFG.logo + '" width="340" height="170" alt="AGS Accelerated Global Solutions">' +
+      '<details class="lg-who" data-k="login"' + (L.open ? ' open' : '') + '><summary><span class="lg-ic ' + (L.co === 'SPX' ? 'spx' : 'ags') + '">' + ic(mark) + '</span><b>' + seat.label + '</b><span class="lg-ch">换角色' + ic('down') + '</span></summary><div class="lg-rows">' +
       row('公司', pick('co', 'AGS', TS.CO.AGS.name, 'ags') + pick('co', 'SPX', TS.CO.SPX.name, 'spx') + pick('co', 'DRV', '卡车公司', 'drv')) +
       (LOGIN[L.co].length ? row('岗位', LOGIN[L.co].map(function (x) { return pick('kind', x[0], x[1], '', x[2]); }).join('')) : '') +
       (loginLocal(L) ? row('站点', TS.BRANCH_ORDER.map(function (b) { return pick('branch', b, b, 'code'); }).join('')) : '') +
-      '<p class="lg-desc">' + esc(seat.desc) + '</p>' + U.btn('进入 ' + seat.label, 'login-do', {}, 'primary big', 'right') + '</section>' +
-      '<p class="lg-foot">演示 · 不需要密码 · 数据都是虚构的</p></div>';
+      '<p class="lg-desc">' + esc(seat.desc) + '</p></div></details>' +
+      '<button type="button" class="btn primary lg-go" data-act="login-do">Sign in' + ic('right') + '</button>' +
+      '<p class="lg-foot">演示 · 不需要密码 · 数据都是虚构的</p>';
+  }
+  P.login = function () {
+    return '<div class="login">' + U.scene() + '<div class="lg-bar">' + P.langBtn() + '</div>' +
+      '<div class="lg-in"><div class="lg-title"><h1>' + TS.CFG.appName + '</h1><p>' + TS.CFG.partners + '</p></div><section class="lg-card" aria-label="Sign in">' + loginCard() + '</section></div>' + U.truck() + '</div>';
   };
   A['login-set'] = function (el) {
     var L = V.login, k = el.getAttribute('data-k');
     if (!L) return;
-    L[k] = el.getAttribute('data-v');
+    L[k] = el.getAttribute('data-v'); L.open = true;
     if (k === 'co' && LOGIN[L.co].length && !LOGIN[L.co].some(function (x) { return x[0] === L.kind; })) L.kind = 'ops';
-    app.render();
+    /* only the card is painted again, so the truck keeps rolling */
+    var card = document.querySelector('.lg-card'), focus = card && focusOf(card);
+    if (!card) { app.render(); return; }
+    card.innerHTML = loginCard();
+    if (TS.I18N && TS.I18N.apply) TS.I18N.apply(card);
+    if (focus) refocus(focus);
   };
   A['login-do'] = function () {
     var L = V.login;
@@ -140,7 +154,7 @@
     resetView(); clearToasts();
     app.go(S.role().home);
   };
-  A['login-open'] = function () { V.login = null; U.closeLayer(); clearToasts(); app.go('#/login'); };
+  A['login-open'] = function () { V.login = loginStart(true); U.closeLayer(); clearToasts(); app.go('#/login'); };
 
   /* ================================================================== header */
   P.header = function (role) {
@@ -525,8 +539,9 @@
     var hot = root.claude && root.claude.hot;                           // where the page is hosted: keep the demo across a reload
     if (hot && hot.snapshot) { try { hot.snapshot(function () { return { st: S.get(), route: cur, lang: TS.I18N ? TS.I18N.lang : 'zh' }; }); } catch (e) { /* not offered here */ } }
 
+    /* opened without a page in the address: the sign-in page comes first. A refresh keeps the page that was open */
     var first = saved && saved.route ? saved.route : (location.hash || '');
-    app.go(first.length > 1 && match(parse(first).path) ? first : S.role().home);
+    app.go(first.length > 1 && match(parse(first).path) ? first : qs.quiet || qs.seat ? S.role().home : '#/login');
     TS.AI.refresh().then(function () { if (TS.AI.st.server) app.render(); });
   }
   function boot() {

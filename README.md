@@ -4,7 +4,7 @@
 
 - 所有车次、客户、金额、运单号都是**虚构的演示数据**，可以随便点。
 - 数据只存在打开它的那个浏览器里（localStorage），不连任何后台。点右上角自己的名字 → 「重置演示」回到初始状态。
-- 打开后先选公司、岗位和站点再进入（没有密码），进去只看到这个角色要用的内容。右上角可以切换中文 / English。
+- 打开后是登录页：点 **Sign in** 直接进入，没有密码，默认是 AGS 运营 · ORD。点「换角色」可以选公司、岗位和站点，进去只看到这个角色要用的内容。右上角可以切换中文 / English。
 - 不需要安装任何依赖。
 
 ## 怎么打开
@@ -21,7 +21,7 @@
 
 点右上角自己的名字 → 「演示引导」，里面有同样的步骤，每一步都有按钮，点了会自动切到对应的角色和页面。
 
-1. **选角色进入**：AGS → 运营 → ORD。首页只有四个数字（Inbound Order、待配车、进行中的车、待结算）和「轮到你」的事。
+1. **登录**：点 Sign in 直接进入（AGS 运营 · ORD）。首页只有四个数字（Inbound Order、待配车、进行中的车、待结算）和「轮到你」的事。
 2. **Inbound Order**：把客户消息原样粘贴进去，或者点「示例 1 / 示例 2」。系统拆成订单，缺什么就问什么（比如时段、BILL 还是 PAY trucker）。Tracking Sheet 来的单点「转成订单」。
 3. **配车**：每票订单旁边就是最合适的车，点「加入」或「申请」；也可以「一键配车」，或「发起车次」并发布空位。
 4. **切到 SpeedX 运营**：只看到 AGS 已发布的车和空位，看不到 AGS 的客户、报价和成本。申请放 3 板货，看「可申请 / 需要人工确认 / 明显不匹配」和装载图，提交申请。
@@ -91,6 +91,7 @@ start-local.bat         双击启动（本机演示）
 server.js               本地小服务：只提供页面文件和 OpenAI 连接，只监听本机 127.0.0.1:5178
 .env.example            OpenAI 设置的模板（复制成 .env 后填写；.env 不进 git）
 assets/css/app.css      样式（白、红、蓝配色）
+assets/img/ags-logo.png AGS Logo（登录页和车厢上用，生成单文件时会嵌进去）
 assets/js/              页面逻辑，按文件名的数字顺序加载
   10-data.js            站点、角色、车型、板型等基础数据
   20-engine.js          装载、路线、时间、费用、成本分摊的计算规则
@@ -99,8 +100,9 @@ assets/js/              页面逻辑，按文件名的数字顺序加载
   45-i18n.js            中文 / English 切换
   46-i18n-en.js         英文词表（左边中文，右边英文，可以直接改）
   50-ui.js … 65-*.js    各个页面
+  52-scene.js           登录页的画面：太阳、公路、卡车
   66-load.js            装载图编辑：拖动、转向、撤销和重做
-  90-app.js             选角色、顶栏、导航、路由、演示引导
+  90-app.js             登录页、顶栏、导航、路由、演示引导
 share/TruckShare-Demo.html   单文件版本，用来发给别人
 tools/build-share.js    生成单文件版本
 tools/i18n-scan.js      列出还没有英文的文字
@@ -112,14 +114,14 @@ tests/                  自动检查
 ```
 node tests/run.js           计算规则和流程（52 项）
 node tests/pages.test.js    每个角色的每个页面能否正常打开、权限有没有泄漏（11 项）
-node tests/server.test.js   本地服务和 Key 的处理（7 项）
+node tests/server.test.js   本地服务和 Key 的处理（8 项）
 node tools/i18n-scan.js     有没有漏掉英文的文字
-node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（83 步）；en 是英文，后面加 412 是手机宽度
+node tests/browser/e2e.js . zh          在 Edge 里把整套演示点一遍（86 步）；en 是英文，后面加 412 是手机宽度
 node tests/browser/drag.js . %TEMP%\ts zh  用真实的鼠标和触摸测试装载图
 node tools/build-share.js   重新生成 share/TruckShare-Demo.html
 ```
 
-调试用的地址参数：`?seat=ags_ops@ORD` 直接以某个角色和站点打开，`?reset=1` 重置数据，`?quiet=1` 跳过选角色，`?lang=en` 直接用英文打开。
+调试用的地址参数：`?seat=ags_ops@ORD` 直接以某个角色和站点打开，`?reset=1` 重置数据，`?quiet=1` 跳过登录页，`?lang=en` 直接用英文打开。
 
 ## 说明
 
@@ -127,4 +129,4 @@ node tools/build-share.js   重新生成 share/TruckShare-Demo.html
 - 板位和装载图的做法参考了 Loadnado 项目的思路（标准板 48×40 占一个板位、后卸的货靠车头）。只参考概念，没有使用它的代码；该项目是 AGPL-3.0 许可。
 - 件数（包裹数）是示例值，用来演示成本分摊到货物行的效果。
 - 地图是示意图，里程和时间是估算。「在 Google 地图中导航」是一个普通链接，点了才会联网打开。
-- 这是原型，不是正式系统：选角色代替登录，没有后台、推送 CargoWise 和发通知都是模拟。正式版本建议作为 Tracking Sheet 平台上的一个模块来做（同一套登录、站点和角色权限、CargoWise 推送）。
+- 这是原型，不是正式系统：登录页不验证身份，没有后台，推送 CargoWise 和发通知都是模拟。正式版本建议作为 Tracking Sheet 平台上的一个模块来做（同一套登录、站点和角色权限、CargoWise 推送）。

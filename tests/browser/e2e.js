@@ -1,4 +1,4 @@
-/* Clicks through the whole demo in a real browser (Edge): 83 steps, from the sign-in page to the settled bill.
+/* Clicks through the whole demo in a real browser (Edge): 86 steps, from the sign-in page to the settled bill.
      node tests/browser/e2e.js <project folder | html file> <zh | en> [width]
    In English it also counts texts that are still Chinese. Nothing is written into the project. */
 'use strict';
@@ -24,9 +24,18 @@ const getJson = (url) => new Promise((resolve, reject) => { http.get(url, (res) 
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: 860, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: pathToFileURL(page).href + '?reset=1&lang=' + lang + (lang === 'en' ? '&collect=1' : '') }); await sleep(900);
   const t0 = Date.now(), res = await send('Runtime.evaluate', { expression: fs.readFileSync(path.join(__dirname, story), 'utf8'), awaitPromise: true, returnByValue: true });
+  /* opened again: the sign-in page comes first; after signing in, a refresh stays on the page */
+  const say = async (expression) => { const x = await send('Runtime.evaluate', { expression, returnByValue: true }); return x.exceptionDetails ? 'error' : x.result.value; }, again = [];
+  if (!res.exceptionDetails) {
+    await send('Page.navigate', { url: 'about:blank' }); await sleep(150); await send('Page.navigate', { url: pathToFileURL(page).href }); await sleep(700);
+    again.push(['opened again: sign-in first', await say('TS.app.route()') === '#/login']);
+    await say('document.querySelector("[data-act=login-do]").click()'); await say('TS.app.go("#/trip/T-1042")'); await send('Page.reload'); await sleep(700);
+    again.push(['a refresh stays on the page', await say('TS.app.route()') === '#/trip/T-1042']);
+  }
   try { await send('Browser.close'); } catch (e) { /* closing */ } await sleep(200); try { child.kill(); } catch (e) { /* gone */ }
   if (res.exceptionDetails) { console.log('STORY CRASHED', res.exceptionDetails.exception && res.exceptionDetails.exception.description); process.exit(1); }
   const v = res.result.value;
+  again.forEach(([name, good]) => { v.log.push((good ? 'ok   ' : 'FAIL ') + name); if (!good) v.fails.push(name); });
   if (v.fails.length) process.exitCode = 1;
   console.log('== ' + lang + ' ' + W + ': ' + v.log.filter((l) => /^ok/.test(l)).length + ' steps ok, ' + v.fails.length + ' failed, ' + Object.keys(v.left).length + ' texts still Chinese, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   if (v.fails.length) console.log(v.fails.map((x) => '  FAIL ' + x).join('\n')); if (events.length) console.log('  EVENTS\n  ' + [...new Set(events)].slice(0, 12).join('\n  '));

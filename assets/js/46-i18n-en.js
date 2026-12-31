@@ -7,7 +7,6 @@
     "关闭": "Close",
     "收单": "Intake",
     "配车": "Planning",
-    "跟车": "Tracking",
     "结算": "Billing",
     "现在是{}": "You are now {0}",
     "演示引导": "Demo guide",
@@ -66,7 +65,6 @@
     "待配载的订单": "Bookings to plan",
     "我的待办": "My to-dos",
     "费用与账单": "Fees & bills",
-    "收单、配车、跟车、结算": "intake, planning, tracking, billing",
     "{}设置": "{0} settings",
     "例如": "For example",
     "{}有{}板货，从{}仓出发送到{}，看看能不能搭现有的车": "{0} has {1} pallets from {2} warehouse to {3}, can they ride on an existing truck?",
@@ -1030,7 +1028,6 @@
     "数据结构": "Data model",
     "消息/表格行{}单": "Message / sheet row {0} order",
     "仓库": "Warehouse",
-    "选择你的角色": "Choose your role",
     "公司": "Company",
     "岗位": "Team",
     "运营": "Operations",
@@ -1566,6 +1563,9 @@
     "和这块交换": "Swap with this one",
     "到{}装车时，送{}的货进不去": "When loading at {0}, the {1} freight cannot get in",
     "外面已经有先装的货": "freight loaded earlier stands in front of it",
-    "拖动、转向、撤销": "drag, turn, undo"
+    "拖动、转向、撤销": "drag, turn, undo",
+    "换角色": "Change role",
+    "{}的卡车": "AGS truck",
+    "卡车共享运营系统": "Truck sharing operations"
   };
 })(typeof window !== 'undefined' ? window : globalThis);

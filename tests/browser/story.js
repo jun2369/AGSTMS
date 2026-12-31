@@ -31,6 +31,7 @@
   }
   async function signIn(co, kind, branch) {
     if (!/^#\/login/.test(here())) { await click('[data-act=me-open]'); await click('[data-act=login-open]'); }
+    if (!find('.lg-who').open) await click('.lg-who summary');
     await click('[data-act=login-set][data-k=co][data-v=' + co + ']');
     if (co !== 'DRV') await click('[data-act=login-set][data-k=kind][data-v=' + kind + ']');
     if (co !== 'DRV' && kind !== 'fin') await click('[data-act=login-set][data-k=branch][data-v=' + branch + ']');
@@ -40,7 +41,8 @@
   let trip, before;
 
   /* 1 sign in, home */
-  await step('sign in as AGS ops', async () => { ok(/^#\/login/.test(here()), 'starts at the sign-in'); await signIn('AGS', 'ops', 'ORD'); ok(here() === '#/home', 'lands on home'); ok(S.role().id === 'ags_ops', 'role'); });
+  await step('one click on Sign in', async () => { ok(/^#\/login/.test(here()), 'starts at the sign-in'); ok(!$$('input, textarea').filter(vis).length, 'nothing to type'); ok($$('.login img, .login image').length === 2, 'the logo on the card and on the truck'); await click('[data-act=login-do]'); ok(here() === '#/home' && S.role().id === 'ags_ops' && S.branch() === 'ORD', 'AGS ops, ORD'); });
+  await step('sign in as AGS ops', async () => { await signIn('AGS', 'ops', 'ORD'); ok(here() === '#/home', 'lands on home'); ok(S.role().id === 'ags_ops', 'role'); });
   await step('notifications', async () => { await click('[data-act=bell-open]'); });
   await step('close notifications', async () => { await click('[data-act=notes-read]'); });
   await step('flow tile 1', async () => { await click('.flowtiles a', 0); ok(here() === '#/inbound', 'inbound'); });

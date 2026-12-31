@@ -49,7 +49,7 @@ function ask(method, url, body, headers) {
       headers: Object.assign(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}, headers || {}) }, (res) => {
       let text = '';
       res.on('data', (c) => { text += c; });
-      res.on('end', () => { let json = null; try { json = JSON.parse(text); } catch (e) { /* a file */ } resolve({ status: res.statusCode, json, text }); });
+      res.on('end', () => { let json = null; try { json = JSON.parse(text); } catch (e) { /* a file */ } resolve({ status: res.statusCode, type: res.headers['content-type'], json, text }); });
     });
     req.on('error', reject);
     if (data) req.write(data);
@@ -68,6 +68,12 @@ const ctx = { text: LANE, co: 'AGS', branch: 'LAX', today: '2026-12-30', hubs: [
   await new Promise((r) => stub.listen(STUB_PORT, '127.0.0.1', r));
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
   console.log('\nlocal server');
+  await ok('the page, its scripts and the logo are served', async () => {
+    const page = await ask('GET', '/'), parts = page.text.match(/assets\/[^"' ]+/g);
+    assert.strictEqual(page.status, 200); assert.ok(parts.length > 15, parts.length + ' files');
+    for (const f of parts.concat('assets/img/ags-logo.png')) assert.strictEqual((await ask('GET', '/' + f)).status, 200, f);
+    assert.strictEqual((await ask('GET', '/assets/img/ags-logo.png')).type, 'image/png');
+  });
   await ok('without a key the server says so and reads nothing', async () => {
     const s = await ask('GET', '/api/ai/status');
     assert.strictEqual(s.json.configured, false); assert.strictEqual(s.json.keyHint, '');

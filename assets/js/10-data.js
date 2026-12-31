@@ -8,6 +8,7 @@
   TS.CFG = {
     appName: '卡车共享运营系统',
     partners: 'AGS × SpeedX',
+    logo: 'assets/img/ags-logo.png',      // written into the page by tools/build-share.js
     erp: 'CargoWise',              // the system that "Push to ..." opens a file in
     sheet: 'Tracking Sheet',       // where AGS shipments are tracked today
     tz: 'CT',                      // the mockup shows every time in one zone; a real build shows each station's own
