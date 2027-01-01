@@ -461,6 +461,7 @@ input.amt { text-align: right; }
 .tag.sun { background: var(--sun-soft); border-color: var(--sun-line); color: var(--sun-ink); }
 .tag.src { background: #fff; color: var(--muted); }
 .co { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--idle); color: var(--ink-2); }
+.co .u { margin-left: .3em; }
 .co.ags { background: var(--ags-soft); color: var(--ags-ink); }
 .co.spx { background: var(--spx-soft); color: var(--spx-ink); }
 .av { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; color: #fff; background: var(--muted); font-style: normal; }
@@ -9059,7 +9060,7 @@ TS.CFG.standalone = true;
   /* the labels a truck needs: not the ones of pallets that turned out to be missing */
   P.labels = function (trip, co) { return E.labels(trip).filter(function (l) { return !l.missing && (!co || l.co === co); }); };
   function sheet(trip, l) {
-    var o = E.origin(trip), d = E.dest(trip), code = trip.id + '-' + l.code;
+    var o = E.origin(trip), d = E.dest(trip), code = trip.id.replace('-', '') + '-' + l.co + '-' + l.no;   // short, so that the bars stay wide enough for a 203 dpi printer on 2×3
     return '<div class="lb" translate="no"><div class="lb-top"><b>' + TS.CO[l.co].tag + '</b><span>' + trip.id + '</span></div>' +
       '<div class="lb-lane"><b>' + TS.LOCS[o.loc].code + '</b><i>→</i><b>' + TS.LOCS[d.loc].code + '</b></div>' +
       '<div class="lb-no' + (l.code.length > 6 ? ' long' : '') + '">' + l.code + '</div><div class="lb-of">' + (l.of ? l.no + ' / ' + l.of : l.no) + '</div>' +

@@ -27,7 +27,7 @@
   /* the labels a truck needs: not the ones of pallets that turned out to be missing */
   P.labels = function (trip, co) { return E.labels(trip).filter(function (l) { return !l.missing && (!co || l.co === co); }); };
   function sheet(trip, l) {
-    var o = E.origin(trip), d = E.dest(trip), code = trip.id + '-' + l.code;
+    var o = E.origin(trip), d = E.dest(trip), code = trip.id.replace('-', '') + '-' + l.co + '-' + l.no;   // short, so that the bars stay wide enough for a 203 dpi printer on 2×3
     return '<div class="lb" translate="no"><div class="lb-top"><b>' + TS.CO[l.co].tag + '</b><span>' + trip.id + '</span></div>' +
       '<div class="lb-lane"><b>' + TS.LOCS[o.loc].code + '</b><i>→</i><b>' + TS.LOCS[d.loc].code + '</b></div>' +
       '<div class="lb-no' + (l.code.length > 6 ? ' long' : '') + '">' + l.code + '</div><div class="lb-of">' + (l.of ? l.no + ' / ' + l.of : l.no) + '</div>' +
